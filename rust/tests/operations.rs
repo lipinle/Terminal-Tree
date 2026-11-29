@@ -604,6 +604,33 @@ fn personal_native_trash_roundtrip_and_purge() {
     assert_eq!(fs::read_dir(root.join("info")).unwrap().count(), 0);
 }
 #[test]
+fn personal_trash_commit_revalidates_reviewed_source() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    use terminal_tree::operations::Trash;
+    let f = Fixture::new();
+    let (e, data, root) = personal_trash_fixture(&f);
+    let trash = Trash::new(&e, &data).unwrap();
+    let source = f.root.join("source");
+    let original = f.root.join("original");
+    fs::write(&source, b"reviewed").unwrap();
+    let review = e.review(&source).unwrap();
+    let result = trash.send_with(&review, &mut |point| {
+        if point == "trash-commit" {
+            fs::rename(&source, &original)?;
+            fs::write(&source, b"unrelated")?;
+        }
+        Ok(())
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(&source).unwrap(), b"unrelated");
+    assert_eq!(fs::read(&original).unwrap(), b"reviewed");
+    assert_eq!(fs::read_dir(root.join("files")).unwrap().count(), 0);
+    assert_eq!(e.pending().unwrap().len(), 1);
+}
+
+#[test]
 fn personal_trash_refuses_swapped_dirs_and_protected_state() {
     if rustix::process::geteuid().is_root() {
         return;

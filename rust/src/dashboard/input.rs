@@ -1591,11 +1591,8 @@ mod tests {
             assert!(state.handle_view_shortcut(decrease));
         }
         assert_eq!(state.zoom, 1);
-        let repeat = KeyEvent::new_with_kind(
-            KeyCode::Char('='),
-            KeyModifiers::ALT,
-            KeyEventKind::Repeat,
-        );
+        let repeat =
+            KeyEvent::new_with_kind(KeyCode::Char('='), KeyModifiers::ALT, KeyEventKind::Repeat);
         assert!(!state.handle_view_shortcut(repeat));
         assert_eq!(state.zoom, 1);
     }

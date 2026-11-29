@@ -228,6 +228,18 @@ impl Engine {
         source_parent.sync_all()?;
         stage.sync_all()?;
         checkpoint("retained-commit")?;
+        self.check_journal()?;
+        self.check_identity(review)?;
+        self.check_identity(&target)?;
+        self.check_parent(&review.path, &source_parent)?;
+        self.check_parent(destination.path(), &target_parent)?;
+        reject_mounts(&retention)?;
+        require(
+            dir_id(&super::open_dir(
+                &fd_path(&source_parent).join(&retention_name),
+            )?)? == dir_id(&stage)?,
+            "retention directory replaced before commit",
+        )?;
         super::rx::renameat_with(
             &source_parent,
             source_name,

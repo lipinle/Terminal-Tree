@@ -214,6 +214,15 @@ impl Engine {
         stage.sync_all()?;
         parent.sync_all()?;
         checkpoint("extract-commit")?;
+        self.check_journal()?;
+        self.check_parent(&dst, &parent)?;
+        reject_mounts(&stage_path)?;
+        require(
+            dir_id(&open_dir(&fd_path(&parent).join(&stage_name))?)? == dir_id(&stage)?
+                && dir_id(&open_dir(&payload_path)?)? == dir_id(&payload)?
+                && super::manifest::snapshot(&payload_path)? == before,
+            "verified extraction changed before commit",
+        )?;
         rx::renameat_with(&stage, "payload", &parent, name, RenameFlags::NOREPLACE)?;
         checkpoint("extract-before-sync")?;
         parent.sync_all()?;

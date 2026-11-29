@@ -486,6 +486,18 @@ impl<'a> Trash<'a> {
         files.sync_all()?;
         self.engine.check_journal()?;
         checkpoint("trash-commit")?;
+        self.engine.check_journal()?;
+        self.engine.check_identity(item)?;
+        self.engine.check_parent(&item.path, &parent)?;
+        require(
+            dir_id(&self.private_dir("files")?)? == dir_id(&files)?
+                && dir_id(&self.private_dir("info")?)? == dir_id(&info)?,
+            "Trash replaced before commit",
+        )?;
+        require(
+            info_file(&info, &info_name)? == (info_id, metadata.as_bytes().to_vec()),
+            "Trash metadata replaced before commit",
+        )?;
         rx::renameat_with(
             &parent,
             item.path
@@ -601,6 +613,9 @@ impl<'a> Trash<'a> {
             .log(&id, "gio-trash", Some(&item.path), None, None)?;
         self.engine.check(item)?;
         checkpoint("trash-commit")?;
+        self.engine.check_journal()?;
+        self.engine.check(item)?;
+        self.engine.check_parent(&item.path, &parent)?;
         let status = Command::new("/usr/bin/gio")
             .arg("trash")
             .arg("--")
@@ -754,6 +769,13 @@ impl<'a> Trash<'a> {
             dst.sync_all()?;
             self.engine.check_journal()?;
             checkpoint("restore-commit")?;
+            self.engine.check_journal()?;
+            require(
+                dir_id(&self.check_item(&review.item)?)? == dir_id(&src)?,
+                "Trash source replaced before commit",
+            )?;
+            self.check_info(review)?;
+            self.engine.check_parent(review.destination.path(), &dst)?;
             rx::renameat_with(&src, name, &dst, target, rx::RenameFlags::NOREPLACE)?;
             let finish = (|| -> io::Result<()> {
                 checkpoint("restore-before-sync")?;
@@ -905,6 +927,13 @@ impl<'a> Trash<'a> {
             "Trash files replaced",
         )?;
         checkpoint("purge-commit")?;
+        self.engine.check_journal()?;
+        require(
+            dir_id(&self.check_item(&review.item)?)? == dir_id(&parent)?
+                && dir_id(&self.private_dir("files")?)? == dir_id(&parent)?,
+            "Trash files replaced before commit",
+        )?;
+        self.check_purge_info(review)?;
         erase(
             &parent,
             name,

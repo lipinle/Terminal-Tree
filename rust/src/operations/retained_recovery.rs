@@ -261,6 +261,15 @@ impl Engine {
         stage.sync_all()?;
         parent.sync_all()?;
         checkpoint("recovery-commit")?;
+        self.check_retained_recovery(review, &mut |_| Ok(()))?;
+        self.check_parent(&dst, &parent)?;
+        self.check_journal()?;
+        reject_mounts(&stage_path)?;
+        require(
+            dir_id(&open_dir(&fd_path(&parent).join(&stage_name))?)? == dir_id(&stage)?
+                && snapshot(&payload)? == staged,
+            "verified recovery stage changed before commit",
+        )?;
         super::rx::renameat_with(
             &stage,
             "payload",

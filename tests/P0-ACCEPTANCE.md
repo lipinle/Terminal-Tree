@@ -30,3 +30,5 @@ Keep optional graphics source-only until the separate redistribution audit. Neve
 ## Focused review follow-up
 
 The initial 21 CI jobs and 77 VM power-cut cases passed on c6bf3a0. The follow-up adds regression coverage for workspace replacement immediately before publication, nested scoped mounts, combined/repeated write shortcuts and keyboard/menu access to the existing single-pane zoom. Descriptor revalidation reduces race windows; it is not a guarantee against arbitrary concurrent same-user changes. Re-run all candidate tests on the new commit. Complete command-by-command input acceptance and an independent security review remain open, as does manual Linux Mint validation.
+
+The second candidate (47b8cd8) passed 19/21 jobs including all 77 crash cuts; two formatting gates failed. The next candidate applies the exact formatter changes and extends commit-time revalidation to archive extraction, retained move/recovery and Trash. The new PTY check exercises the existing zoom shortcut. GIO scoped Trash still delegates to an external path-based program; no claim of atomic race isolation is made for that adapter.

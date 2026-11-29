@@ -342,7 +342,10 @@ impl Engine {
                     Mode::empty(),
                 )?
                 .into();
-                require(policy::mount_id(&dir)? == mount, "nested workspace mount refused")?;
+                require(
+                    policy::mount_id(&dir)? == mount,
+                    "nested workspace mount refused",
+                )?;
             }
             require(
                 dir_id(&policy::open_absolute_dir(&self.root)?)? == self.root_identity,

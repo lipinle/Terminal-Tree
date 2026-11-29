@@ -120,4 +120,19 @@ fn staged_extraction_never_merges_or_overwrites_existing_trees() {
         assert_eq!(fs::read(&source).unwrap(), archive);
         assert_eq!(engine.pending().unwrap().len(), index + 3);
     }
+
+    let destination = engine.destination(&workspace.join("replaced")).unwrap();
+    let moved = f.0.join("moved-workspace");
+    let result = engine.extract_archive_reviewed_with(&destination, &archive, &mut |point| {
+        if point == "extract-commit" {
+            fs::rename(&workspace, &moved)?;
+            fs::create_dir(&workspace)?;
+        }
+        Ok(())
+    });
+    assert!(result.is_err());
+    assert!(!workspace.join("replaced").exists());
+    assert!(!moved.join("replaced").exists());
+    assert_eq!(fs::read(moved.join("archive.tar")).unwrap(), archive);
+    assert_eq!(engine.pending().unwrap().len(), 5);
 }
