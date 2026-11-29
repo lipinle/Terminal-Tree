@@ -29,8 +29,10 @@ impl State {
     ) -> io::Result<()> {
         let (left, top, width, rows) = self.terminal_rect(h, l);
         if rows >= 3 && width >= 4 {
-            self.terminal_panel
-                .resize_shell(crate::terminal_panel::content_width(width), rows.saturating_sub(3))?;
+            self.terminal_panel.resize_shell(
+                crate::terminal_panel::content_width(width),
+                rows.saturating_sub(3),
+            )?;
             self.terminal_panel.draw(
                 out,
                 crate::terminal_panel::PanelRect {

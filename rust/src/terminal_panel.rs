@@ -467,7 +467,11 @@ impl Panel {
             "[Hide] Terminal / {}{} | {} | OS permissions",
             if self.interactive() { "PTY" } else { "Bash" },
             if self.focused { " *" } else { "" },
-            if self.focused { "INPUT ACTIVE" } else { "Click to focus" }
+            if self.focused {
+                "INPUT ACTIVE"
+            } else {
+                "Click to focus"
+            }
         );
         queue!(
             out,
@@ -574,7 +578,9 @@ mod tests {
             width: 90,
         };
         let mut out = Vec::new();
-        panel.draw(&mut out, rect(), Path::new("/tmp"), &prefs).unwrap();
+        panel
+            .draw(&mut out, rect(), Path::new("/tmp"), &prefs)
+            .unwrap();
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("╭"));
         assert!(text.contains("╮"));
@@ -583,7 +589,9 @@ mod tests {
         assert!(text.contains("Click to focus"));
         panel.focused = true;
         let mut out = Vec::new();
-        panel.draw(&mut out, rect(), Path::new("/tmp"), &prefs).unwrap();
+        panel
+            .draw(&mut out, rect(), Path::new("/tmp"), &prefs)
+            .unwrap();
         assert!(String::from_utf8(out).unwrap().contains("INPUT ACTIVE"));
         assert_eq!(content_width(90), 88);
     }
