@@ -594,7 +594,7 @@ def visual_cases(binary, root, blocked=False):
         (image_dir/"image.png").write_bytes(png)
         session(binary,["--app",str(image_dir)],root,b"Tree View",[
             (b"\x1b[<0;55;1M",b"Add-ons / Integrations"),
-            (b"\x1b[<0;2;5M",b"Visual Preview   | Installed     | Enabled"),
+            (b"\x1b[<0;2;4M",b"Visual Preview   | Installed     | Enabled"),
             (b"\x1b",b"Visual Preview sandbox"),
         ])
         assert (image_dir/"image.png").read_bytes()==png
@@ -606,7 +606,7 @@ def visual_cases(binary, root, blocked=False):
     (image_dir/"image.png").write_bytes(png)
     session(binary,["--app",str(image_dir)],root,b"Tree View",[
         (b"\x1b[<0;55;1M",b"Add-ons / Integrations"),
-        (b"\x1b[<0;2;5M",b"Visual Preview   | Installed     | Enabled"),
+        (b"\x1b[<0;2;4M",b"Visual Preview   | Installed     | Enabled"),
         (b"\x1b",b"Page 1/2"),
         (b"\x1b[B\x1b[A",b"Page 1/2"),
         (b"\x1b[<65;100;8M",b"Page 2/2"),

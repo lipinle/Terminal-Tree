@@ -32,7 +32,7 @@ def exercise(integration, mode):
         binary.write_text(
             '#!/bin/bash\n'
             '[[ $# == 2 && $1 == --app && $2 == "$PWD" ]] || exit 42\n'
-            'printf "%s\\0" "$@" > "$TT_TEST_ARGS"\n'
+            'printf "%s\\0" "$@" >> "$TT_TEST_ARGS"\n'
             'printf "%s\\n" "APP-LAUNCHED"\n'
         )
         binary.chmod(0o700)
@@ -47,7 +47,11 @@ def exercise(integration, mode):
         os.close(slave)
         try:
             wait_for(master, b"TT-PROMPT> ")
-            os.write(master, f"set -o {mode}; source \"$TT_TEST_INTEGRATION\"\n".encode())
+            # Reproduce the existing managed adapter's binding, then source
+            # the canonical integration twice as in a shell reload.
+            os.write(master, f"set -o {mode}; tt() {{ printf 'OLD-LAUNCH\\n'; }}; ".encode()
+                     + b"bind -x '\"\\e[1;5B\":tt'; "
+                     + b'source "$TT_TEST_INTEGRATION"; source "$TT_TEST_INTEGRATION"\n')
             wait_for(master, b"TT-PROMPT> ")
             assert not args.exists(), "application launched during sourcing"
             # An unfinished shell command must survive the launch and run only
@@ -58,6 +62,9 @@ def exercise(integration, mode):
             assert args.read_bytes() == b"--app\0" + os.fsencode(cwd) + b"\0"
             os.write(master, b"\n")
             wait_for(master, b"BUFFER-preserved")
+            os.write(master, b"tt_rust_app\n")
+            wait_for(master, b"APP-LAUNCHED")
+            assert args.read_bytes() == (b"--app\0" + os.fsencode(cwd) + b"\0") * 2
             os.write(master, b"exit\n")
             assert process.wait(timeout=5) == 0
         finally:
