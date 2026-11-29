@@ -145,7 +145,7 @@ impl State {
         if category == 4 && cfg!(feature = "native-ops") {
             commands.extend([
                 (
-                    "Open GNOME Terminal tab (Ctrl+Y)",
+                    "Open terminal tab (Ctrl+Y)",
                     KeyCode::Char('y'),
                     KeyModifiers::CONTROL,
                 ),

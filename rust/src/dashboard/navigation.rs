@@ -182,8 +182,8 @@ impl State {
                             if index < end {
                                 tree.select(index);
                                 let row = &tree.rows()[index];
-                                let prefix = row
-                                    .branch_prefix(super::file_rows::branch_budget(cells.width));
+                                let prefix =
+                                    row.branch_prefix(super::file_rows::branch_budget(cells.width));
                                 let end = prefix.chars().count() as u16;
                                 let start = end.saturating_sub(4);
                                 let column = mouse.column - l.first();
@@ -212,7 +212,9 @@ impl State {
             }
             Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
                 if mouse.row == 0 {
-                    return Err(io::Error::other("Tree inspection: Esc returns to ordinary file actions"));
+                    return Err(io::Error::other(
+                        "Tree inspection: Esc returns to ordinary file actions",
+                    ));
                 }
                 self.leave_expanded(model);
                 return Ok(false);

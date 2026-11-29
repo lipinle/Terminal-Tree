@@ -33,7 +33,7 @@ fn select(
     }
     match mode {
         "unicode" => Backend::Unicode,
-        "kitty" => Backend::Kitty,
+        "kitty" | "ghostty" => Backend::Kitty,
         "sixel" => Backend::Sixel,
         "x11" => {
             if x11 {
@@ -191,9 +191,13 @@ impl Slot {
     }
     pub fn show(&mut self, frame: &Frame, x: u16, y: u16, cols: u16, rows: u16) -> io::Result<()> {
         self.clear()?;
-        if super::x11_overlay::requested() {
-            self.overlay = Some(super::x11_overlay::Overlay::start(frame, x, y, cols, rows)?);
-            return Ok(());
+        match backend() {
+            Backend::X11 => {
+                self.overlay = Some(super::x11_overlay::Overlay::start(frame, x, y, cols, rows)?);
+                return Ok(());
+            }
+            Backend::Kitty => (),
+            _ => return Err(io::Error::other("native RGB graphics backend unavailable")),
         }
         let mut buf = Vec::new();
         queue!(buf, MoveTo(x, y))?;
@@ -229,6 +233,9 @@ mod tests {
         );
         assert_eq!(select("", "xterm-kitty", "", true, false, false), Kitty);
         assert_eq!(select("", "xterm-ghostty", "", false, false, false), Kitty);
+        assert_eq!(select("", "xterm-256color", "ghostty", false, false, false), Kitty);
+        assert_eq!(select("ghostty", "xterm-ghostty", "", false, false, false), Kitty);
+        assert_eq!(select("ghostty", "xterm-ghostty", "", false, false, true), Unicode);
         assert_eq!(select("", "foot", "", false, false, false), Sixel);
         assert_eq!(select("sixel", "xterm", "", false, false, false), Sixel);
         assert_eq!(select("x11", "xterm", "", false, false, false), Unicode);

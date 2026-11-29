@@ -44,37 +44,133 @@ pub fn open_file(path: &Path) -> io::Result<Child> {
         "External file opening is not implemented for this platform preview",
     ))
 }
-/// Explicit desktop action: open a separate GNOME Terminal tab, not a PTY.
-/// The desktop session chooses the target window; never invoke a shell here.
+/// Terminal identity is not authorization. Never send control commands to a
+/// multiplexer or remote SSH session, or enable emulator remote control.
+#[cfg(feature = "native-ops")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DesktopTerminal {
+    Kitty,
+    Ghostty,
+    Gnome,
+}
+
+#[cfg(feature = "native-ops")]
+fn terminal_kind(term: &str, program: &str, kitty: bool) -> DesktopTerminal {
+    if term == "xterm-ghostty" || program == "ghostty" {
+        DesktopTerminal::Ghostty
+    } else if term == "xterm-kitty" && kitty {
+        DesktopTerminal::Kitty
+    } else {
+        DesktopTerminal::Gnome
+    }
+}
+
+#[cfg(feature = "native-ops")]
+fn terminal_program(kind: DesktopTerminal) -> io::Result<std::path::PathBuf> {
+    let name = match kind {
+        DesktopTerminal::Kitty => "kitty",
+        DesktopTerminal::Ghostty => "ghostty",
+        DesktopTerminal::Gnome => "gnome-terminal",
+    };
+    let mut candidates = vec![
+        std::path::PathBuf::from("/usr/bin").join(name),
+        std::path::PathBuf::from("/usr/local/bin").join(name),
+    ];
+    if kind == DesktopTerminal::Kitty {
+        if let Some(home) = home_dir() {
+            candidates.push(home.join(".local/kitty.app/bin/kitty"));
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .ok_or_else(|| io::Error::other(format!("{name} executable not found")))
+}
+
+/// Open a tab in the active supported desktop emulator. No embedded shell.
 #[cfg(feature = "native-ops")]
 pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
+    use std::env;
     if !path.is_absolute() || !path.is_dir() {
         return Err(io::Error::other("Select an existing absolute directory"));
     }
-    if !Path::new("/usr/bin/gnome-terminal").is_file() {
-        return Err(io::Error::other("GNOME Terminal is not installed"));
+    if ["TMUX", "STY", "SSH_CONNECTION", "SSH_TTY"]
+        .iter()
+        .any(|name| env::var_os(name).is_some())
+    {
+        return Err(io::Error::other(
+            "Open a tab using your terminal's native shortcut in multiplexed or SSH sessions",
+        ));
     }
-    let status = terminal_tab_command(path).status()?;
+    let id = env::var("KITTY_WINDOW_ID").unwrap_or_default();
+    let kind = terminal_kind(
+        &env::var("TERM").unwrap_or_default(),
+        &env::var("TERM_PROGRAM").unwrap_or_default(),
+        !id.is_empty(),
+    );
+    let program = terminal_program(kind)?;
+    let socket = env::var("KITTY_LISTEN_ON").unwrap_or_default();
+    if kind == DesktopTerminal::Kitty && !local_kitty_socket(&socket, &id) {
+        return Err(io::Error::other(
+            "Kitty: use Ctrl+Shift+T, or configure a permitted local remote-control socket",
+        ));
+    }
+    let status = terminal_tab_command(kind, &program, path, &socket, &id).status()?;
     if !status.success() {
-        return Err(io::Error::other(format!(
-            "GNOME Terminal tab request failed ({status})"
-        )));
+        let hint = match kind {
+            DesktopTerminal::Kitty => "Kitty refused the tab request; check local remote-control permission",
+            DesktopTerminal::Ghostty => "Ghostty tab request failed; +new-tab requires Ghostty 1.4 or later",
+            DesktopTerminal::Gnome => "GNOME Terminal tab request failed",
+        };
+        return Err(io::Error::other(format!("{hint} ({status})")));
     }
     Ok(())
 }
 
 #[cfg(feature = "native-ops")]
-fn terminal_tab_command(path: &Path) -> Command {
+fn local_kitty_socket(socket: &str, id: &str) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    if id.parse::<u32>().is_err() {
+        return false;
+    }
+    let Some(path) = socket.strip_prefix("unix:") else {
+        return false;
+    };
+    let path = Path::new(path);
+    path.is_absolute()
+        && std::fs::symlink_metadata(path).is_ok_and(|m| {
+            m.file_type().is_socket() && m.uid() == rustix::process::getuid().as_raw()
+        })
+}
+
+#[cfg(feature = "native-ops")]
+fn terminal_tab_command(
+    kind: DesktopTerminal,
+    program: &Path,
+    path: &Path,
+    socket: &str,
+    id: &str,
+) -> Command {
     let mut command = Command::new("/usr/bin/timeout");
+    command.args(["--kill-after=1s", "5s"]).arg(program);
+    match kind {
+        DesktopTerminal::Kitty => {
+            command
+                .args(["@", "--to", socket, "launch", "--type=tab"])
+                .arg(format!("--match=id:{id}"))
+                .arg("--cwd")
+                .arg(path);
+        }
+        DesktopTerminal::Ghostty => {
+            let mut working_directory = std::ffi::OsString::from("--working-directory=");
+            working_directory.push(path);
+            command.arg("+new-tab").arg(working_directory);
+        }
+        DesktopTerminal::Gnome => {
+            command.args(["--tab", "--working-directory"]).arg(path);
+        }
+    }
     command
-        .args([
-            "--kill-after=1s",
-            "5s",
-            "/usr/bin/gnome-terminal",
-            "--tab",
-            "--working-directory",
-        ])
-        .arg(path)
         .current_dir("/")
         .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::null())
@@ -137,11 +233,33 @@ mod tests {
     #[test]
     fn terminal_tab_path_is_one_argument() {
         let path = std::path::Path::new("/tmp/a folder; not a command");
-        let command = super::terminal_tab_command(path);
-        let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args.last().copied(), Some(path.as_os_str()));
-        assert_eq!(args.len(), 6);
-        assert!(args.contains(&std::ffi::OsStr::new("--tab")));
+        use super::DesktopTerminal::*;
+        for kind in [Kitty, Ghostty, Gnome] {
+            let command = super::terminal_tab_command(
+                kind,
+                std::path::Path::new("/usr/bin/test-terminal"),
+                path,
+                "unix:/tmp/test-socket",
+                "42",
+            );
+            let args: Vec<_> = command.get_args().collect();
+            if kind == Ghostty {
+                let mut expected = std::ffi::OsString::from("--working-directory=");
+                expected.push(path);
+                assert_eq!(args.last().copied(), Some(expected.as_os_str()));
+            } else {
+                assert_eq!(args.last().copied(), Some(path.as_os_str()));
+            }
+            assert_eq!(command.get_program(), "/usr/bin/timeout");
+            assert_eq!(command.get_current_dir(), Some(std::path::Path::new("/")));
+        }
+        assert!(!super::local_kitty_socket("tcp:localhost:1234", "42"));
+        assert!(!super::local_kitty_socket("unix:/tmp/nonexistent", "42"));
+        assert!(!super::local_kitty_socket("unix:/tmp/nonexistent", "id:all"));
+        assert_eq!(super::terminal_kind("xterm-kitty", "", true), Kitty);
+        assert_eq!(super::terminal_kind("xterm-ghostty", "", false), Ghostty);
+        assert_eq!(super::terminal_kind("xterm-256color", "ghostty", false), Ghostty);
+        assert_eq!(super::terminal_kind("xterm-256color", "", false), Gnome);
     }
 
     #[test]
