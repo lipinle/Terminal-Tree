@@ -20,8 +20,16 @@ fn matches(label: &str, query: &str) -> bool {
     })
 }
 
+fn edit_query(query: &mut String) -> io::Result<()> {
+    let original = crate::line_edit::LineEdit::new(query.clone());
+    if let Some(edit) = crate::mouse_keyboard::edit(&original, "Command search", 128)? {
+        *query = edit.into_string();
+    }
+    Ok(())
+}
+
 pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
-    const FOOTER: &str = "[Back] [Up] [Down] [Keys] | Enter/Right run | Esc/Left back";
+    const FOOTER: &str = "[Back] [Up] [Down] [Keys] | Up at top: Keys | Enter/Right run";
     let mut query = String::new();
     let mut selected = 0usize;
     let mut top = 0usize;
@@ -41,17 +49,10 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                 }
             })
             .collect();
-        selected = selected.min(rows.len().saturating_sub(1));
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
         let capacity = usize::from(h.saturating_sub(3)).max(1);
-        if selected < top {
-            top = selected;
-        }
-        if selected >= top + capacity {
-            top = selected + 1 - capacity;
-        }
-        top = top.min(rows.len().saturating_sub(capacity));
+        crate::dialog_controls::viewport(&mut selected, &mut top, rows.len(), capacity);
         let mut out = io::stdout().lock();
         queue!(
             out,
@@ -82,7 +83,11 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
         }
         out.flush()?;
         drop(out);
-        match event::read()? {
+        let input = event::read()?;
+        if matches!(input, Event::Mouse(_)) && terminal::size()? != (w, h) {
+            continue;
+        }
+        match input {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if matches!(k.code, KeyCode::Esc | KeyCode::Left)
                     || (k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL))
@@ -90,14 +95,32 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     return Ok(None);
                 }
                 match k.code {
-                    KeyCode::Enter | KeyCode::Right if k.kind == KeyEventKind::Press => {
+                    KeyCode::Enter | KeyCode::Right
+                        if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::NONE =>
+                    {
                         return Ok(rows.get(selected).map(|(i, _)| *i))
                     }
-                    KeyCode::Up => selected = selected.saturating_sub(1),
-                    KeyCode::Down => selected = (selected + 1).min(rows.len().saturating_sub(1)),
-                    KeyCode::PageUp => selected = selected.saturating_sub(capacity),
-                    KeyCode::PageDown => {
-                        selected = (selected + capacity).min(rows.len().saturating_sub(1))
+                    KeyCode::Up
+                        if selected == 0
+                            && k.kind == KeyEventKind::Press
+                            && k.modifiers == KeyModifiers::NONE =>
+                    {
+                        edit_query(&mut query)?;
+                        selected = 0;
+                        top = 0;
+                    }
+                    code @ (KeyCode::Up
+                    | KeyCode::Down
+                    | KeyCode::PageUp
+                    | KeyCode::PageDown
+                    | KeyCode::Home
+                    | KeyCode::End) => {
+                        selected = crate::dialog_controls::navigate(
+                            selected,
+                            rows.len(),
+                            capacity,
+                            code,
+                        );
                     }
                     KeyCode::Backspace => {
                         query.pop();
@@ -135,14 +158,9 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                         return Ok(None);
                     }
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Keys]") {
-                        let original = crate::line_edit::LineEdit::new(query.clone());
-                        if let Some(edit) =
-                            crate::mouse_keyboard::edit(&original, "Command search", 128)?
-                        {
-                            query = edit.as_str().to_owned();
-                            selected = 0;
-                            top = 0;
-                        }
+                        edit_query(&mut query)?;
+                        selected = 0;
+                        top = 0;
                         continue;
                     }
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {

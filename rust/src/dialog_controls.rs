@@ -1,4 +1,37 @@
-//! Shared ASCII footer buttons: only fully visible labels are clickable.
+//! Shared modal list focus and fully visible ASCII footer buttons.
+use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+pub fn plain_click(mouse: &MouseEvent) -> bool {
+    mouse.kind == MouseEventKind::Down(MouseButton::Left)
+        && mouse.modifiers == KeyModifiers::NONE
+}
+
+// Preserve focus when the result list shrinks or the terminal is resized.
+pub fn viewport(selected: &mut usize, top: &mut usize, len: usize, capacity: usize) {
+    let capacity = capacity.max(1);
+    *selected = (*selected).min(len.saturating_sub(1));
+    if *selected < *top {
+        *top = *selected;
+    } else if *selected >= top.saturating_add(capacity) {
+        *top = selected.saturating_add(1).saturating_sub(capacity);
+    }
+    *top = (*top).min(len.saturating_sub(capacity));
+}
+
+pub fn navigate(selected: usize, len: usize, capacity: usize, code: KeyCode) -> usize {
+    let end = len.saturating_sub(1);
+    match code {
+        KeyCode::Up => selected.saturating_sub(1),
+        KeyCode::Down => selected.saturating_add(1).min(end),
+        KeyCode::PageUp => selected.saturating_sub(capacity),
+        KeyCode::PageDown => selected.saturating_add(capacity).min(end),
+        KeyCode::Home => 0,
+        KeyCode::End => end,
+        _ => selected,
+    }
+    .min(end)
+}
+
 pub fn hit(width: usize, column: u16, footer: &str, label: &str) -> bool {
     let Some(start) = footer.find(label) else {
         return false;
@@ -10,6 +43,20 @@ pub fn hit(width: usize, column: u16, footer: &str, label: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_stays_visible_after_resize_or_filter() {
+        let (mut selected, mut top) = (19, 12);
+        viewport(&mut selected, &mut top, 20, 4);
+        assert_eq!((selected, top), (19, 16));
+        viewport(&mut selected, &mut top, 2, 4);
+        assert_eq!((selected, top), (1, 0));
+        viewport(&mut selected, &mut top, 0, 1);
+        assert_eq!((selected, top), (0, 0));
+        assert_eq!(navigate(0, 0, 10, KeyCode::End), 0);
+        assert_eq!(navigate(1, 5, 10, KeyCode::PageDown), 4);
+        assert_eq!(navigate(3, 5, 10, KeyCode::PageUp), 0);
+    }
 
     #[test]
     fn buttons_reject_clipped_and_adjacent_clicks() {

@@ -1297,9 +1297,14 @@ impl State {
             self.side_focus = false;
             return Ok(mapped.map(|code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE))));
         }
-        if code == KeyCode::F(10) {
+        if code == KeyCode::F(10) && key.kind == KeyEventKind::Press {
             self.side_focus = false;
-            let Some(selected) = self.menu(None, writable)? else {
+            let selected = match key.modifiers {
+                KeyModifiers::SHIFT => self.context_menu(writable)?,
+                KeyModifiers::NONE => self.menu(None, writable)?,
+                _ => None,
+            };
+            let Some(selected) = selected else {
                 return Ok(None);
             };
             return self.input(selected, model, false, writable);

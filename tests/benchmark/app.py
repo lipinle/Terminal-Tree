@@ -177,6 +177,16 @@ def main(binary):
             (b"\x1b[B\x1b[B\x1b[C", b"Grid view (1)"),
             (b"\x1b[B\x1b[B\x1b[C", b"Grid View"),
         ])
+        # Context menu and palette search are reachable without text keys.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[21;2~", b"File context menu"),
+            (b"\x1b", b"Tree View"),
+            (b"\x0b", b"Command Palette"),
+            (b"\x1b[A", b"Mouse keyboard"),
+            (b"\x1b[B\x1b[B\r", b"a_"),
+            (b"\x1b[A\x1b[A\r", b"Search: a"),
+            (b"\x1b", b"Tree View"),
+        ])
         # All three input paths share the same bounded resize preferences.
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"\x12", b"Resize panels"),

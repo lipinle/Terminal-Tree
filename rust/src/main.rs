@@ -279,10 +279,15 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
         drop(out);
         let input = event::read()?;
         if let Event::Mouse(mouse) = input {
+            if terminal::size()? != (w, h) {
+                continue;
+            }
             match mouse.kind {
                 MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                 MouseEventKind::ScrollDown => top = top.saturating_add(1),
-                MouseEventKind::Down(MouseButton::Left) if h >= 3 && mouse.row == h - 1 => {
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 3 && mouse.row == h - 1 && dialog_controls::plain_click(&mouse) =>
+                {
                     if dialog_controls::hit(width, mouse.column, FOOTER, "[Close]") {
                         return Ok(false);
                     }
@@ -345,11 +350,7 @@ fn choose_with_navigation(
         let (w, h) = terminal::size()?;
         let width = usize::from(w).saturating_sub(1);
         let cap = usize::from(h).saturating_sub(2).max(1);
-        if selected < top {
-            top = selected;
-        } else if selected >= top + cap {
-            top = selected + 1 - cap;
-        }
+        dialog_controls::viewport(&mut selected, &mut top, lines.len(), cap);
         let mut out = io::stdout().lock();
         queue!(
             out,
@@ -371,10 +372,15 @@ fn choose_with_navigation(
         drop(out);
         let input = event::read()?;
         if let Event::Mouse(mouse) = input {
+            if terminal::size()? != (w, h) {
+                continue;
+            }
             match mouse.kind {
                 MouseEventKind::ScrollUp => selected = selected.saturating_sub(1),
                 MouseEventKind::ScrollDown => selected = (selected + 1).min(lines.len() - 1),
-                MouseEventKind::Down(MouseButton::Left) if h >= 3 && mouse.row == h - 1 => {
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 3 && mouse.row == h - 1 && dialog_controls::plain_click(&mouse) =>
+                {
                     if dialog_controls::hit(width, mouse.column, footer, "[Back]") {
                         return Ok(None);
                     }
@@ -388,6 +394,7 @@ fn choose_with_navigation(
                     if h >= 3
                         && mouse.row > 0
                         && mouse.row < h - 1
+                        && dialog_controls::plain_click(&mouse)
                         && usize::from(mouse.column) < width =>
                 {
                     let index = top + usize::from(mouse.row - 1);
@@ -404,19 +411,16 @@ fn choose_with_navigation(
             if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
                 return Ok(None);
             }
+            if k.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+                continue;
+            }
             match k.code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
                 KeyCode::Right if arrow_select && k.kind == KeyEventKind::Press => {
                     return Ok(Some(selected))
                 }
                 KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(selected)),
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(lines.len() - 1),
-                KeyCode::PageUp => selected = selected.saturating_sub(cap),
-                KeyCode::PageDown => selected = (selected + cap).min(lines.len() - 1),
-                KeyCode::Home => selected = 0,
-                KeyCode::End => selected = lines.len() - 1,
-                _ => (),
+                code => selected = dialog_controls::navigate(selected, lines.len(), cap, code),
             }
         }
     }

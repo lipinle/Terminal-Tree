@@ -31,6 +31,11 @@ impl State {
                 ("Open", KeyCode::Enter, plain),
                 ("Close application (q)", KeyCode::Char('q'), plain),
                 ("Properties", KeyCode::Char('i'), plain),
+                (
+                    "Context menu (Shift+F10)",
+                    KeyCode::F(10),
+                    KeyModifiers::SHIFT,
+                ),
             ],
             1 if writable => vec![
                 ("Copy (Ctrl+C)", KeyCode::Char('c'), plain),
