@@ -276,7 +276,7 @@ impl State {
                 &self.prefs,
             )?;
         }
-        let safety = if writable { "Scoped" } else { "Read-only" };
+        let safety = mode;
         let disk = if self.prefs.status_details {
             self.disk_status(&model.directory)
         } else {
@@ -284,7 +284,7 @@ impl State {
         };
         let status = if self.prefs.status_details && width >= 60 {
             format!(
-                "Clipboard: {clipboard} files | {} items | {mode} / {safety} | {disk} | Marked: {marked_count}",
+                "Clipboard: {clipboard} files | {} items | Safety: {safety} | {disk} | Marked: {marked_count}",
                 model.entries.len()
             )
         } else {
@@ -516,10 +516,8 @@ impl State {
         self.draw_file_rows(&mut out, model, l, cells, start..end, &marked)?;
         let safety = if self.expanded_tree.is_some() {
             "Tree inspection"
-        } else if writable {
-            "Scoped"
         } else {
-            "Read-only"
+            mode
         };
         let disk = if self.prefs.status_details {
             self.disk_status(&model.directory)
@@ -528,7 +526,7 @@ impl State {
         };
         let status = if self.prefs.status_details && l.width >= 60 {
             format!(
-                "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | {mode} / {safety} | {disk} | Marked: {marked_count}",
+                "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | Safety: {safety} | {disk} | Marked: {marked_count}",
                 model.entries.len(),
                 self.view.name(),
                 self.zoom

@@ -961,7 +961,7 @@ def dashboard_search_layout(binary):
         beta.write_bytes(b"beta")
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"/", b"Editing | 2 matches"),
-            (b"alpha", b"Editing | 1 matches"),
+            (b"alpha", b"Editing | 1 match"),
             (b"\r", b"[Clear]"),
             (b"\x1b[<0;73;4M", b"Files * / Name"),
             (b"/", b"Editing | 2 matches"),

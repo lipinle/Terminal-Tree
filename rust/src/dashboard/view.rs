@@ -80,12 +80,13 @@ pub(super) fn filter_bar(query: &str, count: usize, editing: bool, width: u16) -
     use unicode_width::UnicodeWidthStr;
     let clear = !editing && !query.is_empty() && width >= 48;
     let width = usize::from(width).saturating_sub(if clear { 8 } else { 0 });
+    let noun = if count == 1 { "match" } else { "matches" };
     let status = if editing {
-        format!("Editing | {count} matches")
+        format!("Editing | {count} {noun}")
     } else if count == 0 {
         "No matches".into()
     } else {
-        format!("{count} matches")
+        format!("{count} {noun}")
     };
     let query = terminal_tree::display_name(std::ffi::OsStr::new(query));
     let label = format!("Search: {query}");
@@ -256,7 +257,7 @@ mod tests {
             }
         }
         assert!(filter_bar("none", 0, false, 80).contains("No matches"));
-        assert!(filter_bar("one", 1, true, 80).contains("Editing | 1 matches"));
+        assert!(filter_bar("one", 1, true, 80).contains("Editing | 1 match"));
         assert_eq!(grid_name_lines("alpha beta", 5, 2), ["alpha", " beta"]);
         assert_eq!(grid_name_lines("abcdefghijk", 5, 2), ["abcde", "fghi…"]);
         for width in 0..30 {
