@@ -325,7 +325,12 @@ fn page_with_style(
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
                 queue!(out, MoveTo(0, (i + 1) as u16))?;
                 if let Some(color) = color(line) {
-                    queue!(out, SetForegroundColor(color), Print(clip(line, width)), ResetColor)?;
+                    queue!(
+                        out,
+                        SetForegroundColor(color),
+                        Print(clip(line, width)),
+                        ResetColor
+                    )?;
                 } else {
                     queue!(out, Print(clip(line, width)))?;
                 }

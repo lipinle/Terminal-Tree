@@ -4,7 +4,7 @@ use std::{fs, io, path::Path};
 use terminal_tree::external_tools::{self, Tool};
 
 pub fn show(directory: &Path, selected: Option<&Path>) -> io::Result<()> {
-    show_filtered(directory, selected, [true; 3], &mut None)
+    show_filtered(directory, selected, [true; 3], &mut None, false)
 }
 
 pub fn show_filtered(
@@ -12,6 +12,7 @@ pub fn show_filtered(
     selected: Option<&Path>,
     enabled: [bool; 3],
     last: &mut Option<String>,
+    eza_icons: bool,
 ) -> io::Result<()> {
     let entries = [
         (Tool::Eza, "detailed directory listing"),
@@ -36,13 +37,13 @@ pub fn show_filtered(
     if selected.is_none() {
         labels[1].push_str(" — select an archive first");
     }
-    let Some(choice) = super::choose("Tools | Esc cancel", &labels)? else {
+    let Some(choice) = super::choose_menu("Tools | Esc cancel", &labels)? else {
         return Ok(());
     };
     let Some((tool, _)) = entries.get(choice) else {
         return installation_help();
     };
-    show_tool(*tool, directory, selected, enabled, last, false)
+    show_tool(*tool, directory, selected, enabled, last, eza_icons)
 }
 
 /// Direct actions and the companion chooser share exactly the same policy.
@@ -138,7 +139,12 @@ fn eza_row_color(line: &str) -> Option<Color> {
     match line.as_bytes().first() {
         Some(b'd') => Some(Color::Blue),
         Some(b'l') => Some(Color::Cyan),
-        Some(b'-') if line.as_bytes().get(1..10).is_some_and(|mode| mode.contains(&b'x')) => {
+        Some(b'-' | b'.')
+            if line
+                .as_bytes()
+                .get(1..10)
+                .is_some_and(|mode| mode.contains(&b'x')) =>
+        {
             Some(Color::Green)
         }
         _ => None,
@@ -169,6 +175,7 @@ mod tests {
         assert_eq!(eza_row_color("drwxr-xr-x folder"), Some(Color::Blue));
         assert_eq!(eza_row_color("lrwxrwxrwx link"), Some(Color::Cyan));
         assert_eq!(eza_row_color("-rwxr-xr-x program"), Some(Color::Green));
+        assert_eq!(eza_row_color(".rwxr-xr-x program"), Some(Color::Green));
         assert_eq!(eza_row_color("-rw-r--r-- text"), None);
         assert_eq!(eza_row_color("\x1b[31m"), None);
     }

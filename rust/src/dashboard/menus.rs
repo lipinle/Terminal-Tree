@@ -66,8 +66,29 @@ impl State {
                 ("More actions", KeyCode::F(6)),
             ]);
         }
-        let labels: Vec<_> = actions.iter().map(|(label, _)| label.to_string()).collect();
+        let mut actions: Vec<_> = actions
+            .into_iter()
+            .map(|(label, key)| (label, key, KeyModifiers::NONE))
+            .collect();
+        if cfg!(feature = "native-ops") {
+            actions.extend([
+                (
+                    "eza: detailed listing",
+                    KeyCode::Char('e'),
+                    KeyModifiers::ALT,
+                ),
+                (
+                    "7-Zip: inspect archive",
+                    KeyCode::Char('z'),
+                    KeyModifiers::ALT,
+                ),
+            ]);
+        }
+        let labels: Vec<_> = actions
+            .iter()
+            .map(|(label, _, _)| label.to_string())
+            .collect();
         Ok(crate::choose_menu("File context menu", &labels)?
-            .map(|i| Event::Key(KeyEvent::new(actions[i].1, KeyModifiers::NONE))))
+            .map(|i| Event::Key(KeyEvent::new(actions[i].1, actions[i].2))))
     }
 }

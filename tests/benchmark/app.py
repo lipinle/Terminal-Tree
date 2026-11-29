@@ -906,7 +906,7 @@ def companion_actions(binary):
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"\x1be", b"eza directory listing"),
             (b"\x1b", b"Tree View"),
-            (b"\x1bz", b"7-Zip archive information (read-only)"),
+            (b"\x1bz", b"member.txt"),
             (b"\x1b", b"Tree View"),
             (b"\x0b", b"Command Palette"),
             (b"eza", b"eza: detailed listing"),
