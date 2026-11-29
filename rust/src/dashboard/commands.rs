@@ -51,6 +51,13 @@ impl State {
                 ("Select / deselect (Space)", KeyCode::Char(' '), plain),
                 ("Select all (a)", KeyCode::Char('a'), plain),
                 ("Clear marks (A)", KeyCode::Char('A'), plain),
+                ("Permanent delete (D)", KeyCode::Char('D'), plain),
+                ("Save workspace view (S)", KeyCode::Char('S'), plain),
+                ("Extract archive (E)", KeyCode::Char('E'), plain),
+                ("Retained cross-device move (M)", KeyCode::Char('M'), plain),
+                ("Bulk rename (N)", KeyCode::Char('N'), plain),
+                ("Paste one item, keep both (V)", KeyCode::Char('V'), plain),
+                ("Recover retained copy (O)", KeyCode::Char('O'), plain),
             ],
             1 => vec![(
                 "Select a scoped workspace to enable file operations",
@@ -217,7 +224,18 @@ mod tests {
                     bindings.push((key, mods));
                 }
             }
-            for key in [KeyCode::Delete, KeyCode::F(2), KeyCode::Char('R')] {
+            for key in [
+                KeyCode::Delete,
+                KeyCode::F(2),
+                KeyCode::Char('R'),
+                KeyCode::Char('D'),
+                KeyCode::Char('S'),
+                KeyCode::Char('E'),
+                KeyCode::Char('M'),
+                KeyCode::Char('N'),
+                KeyCode::Char('V'),
+                KeyCode::Char('O'),
+            ] {
                 assert_eq!(bindings.contains(&(key, KeyModifiers::NONE)), writable);
             }
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));

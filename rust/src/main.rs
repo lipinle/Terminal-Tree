@@ -1009,7 +1009,7 @@ fn browse_with_layout(
                         }
                         KeyCode::Char(
                             'x' | 'v' | 'c' | 'd' | 'D' | 'r' | 'n' | 't' | 'R' | 'u' | 'j' | ' '
-                            | 'a' | 'A' | 'S' | 'O',
+                            | 'a' | 'A' | 'S' | 'O' | 'E' | 'M' | 'N' | 'V',
                         )
                         | KeyCode::Delete
                         | KeyCode::F(2) => {

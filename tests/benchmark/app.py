@@ -51,7 +51,48 @@ def session(binary, args, root, marker, steps, width=120):
         os.close(slave)
 
 
+def advanced_command_entry(binary):
+    """Independent entry paths; refusal/cancel tests, not commit equivalence."""
+    for route in ("shortcut", "mouse", "arrow"):
+        for key, index, marker in (
+            (b"N", 17, b"mark files before bulk rename"),
+            (b"M", 16, b"cut one regular file first"),
+            (b"V", 18, b"clipboard empty"),
+        ):
+            with tempfile.TemporaryDirectory(prefix="tt-command-entry-") as tmp:
+                root = Path(tmp)
+                work, journal = root / "work", root / "journal"
+                work.mkdir(mode=0o700)
+                journal.mkdir(mode=0o700)
+                data = work / ".data"
+                data.mkdir(mode=0o700)
+                source = work / "source"
+                source.write_bytes(b"untouched")
+                if route == "shortcut":
+                    steps = [(key, marker)]
+                elif route == "mouse":
+                    steps = [
+                        (b"\x1b[<0;2;1M", b"Menu"),
+                        (b"\x1b[<0;2;3M", b"Bulk rename (N)"),
+                        (f"\x1b[<0;2;{index + 2}M".encode(), marker),
+                    ]
+                else:
+                    steps = [
+                        (b"\x1b[A", b"MENU ACTIVE"),
+                        (b"\x1b[C", b"Enter/Right select"),
+                        (b"\x1b[B\x1b[C", b"Bulk rename (N)"),
+                        (b"\x1b[B" * index + b"\x1b[C", marker),
+                    ]
+                session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                        root, b"Clipboard: 0 files", steps)
+                assert source.read_bytes() == b"untouched"
+                assert set(work.iterdir()) == {source, data}
+                assert not list(journal.glob("*.pending.json"))
+    print("TT_ADVANCED_ENTRY 9 independent shortcut/mouse/arrow refusal checks passed")
+
+
 def main(binary):
+    advanced_command_entry(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")
