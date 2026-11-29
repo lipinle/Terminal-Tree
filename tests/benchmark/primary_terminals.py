@@ -48,7 +48,9 @@ def smoke(binary, name):
                     "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY",
                     "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET"):
             env.pop(key, None)
-        env["TT_TERMINAL"] = name
+        env.pop("TT_TERMINAL", None)
+        if name == "ptyxis":
+            env["TT_TERMINAL"] = name
         socket = f"unix:{base / 'kitty.sock'}"
         if name == "kitty":
             # Private, disposable CI socket only. Production never enables RC.
@@ -179,5 +181,13 @@ def smoke(binary, name):
 
 if __name__ == "__main__":
     binary = str(Path(sys.argv[1]).resolve())
-    for name in (sys.argv[2:] or ["kitty", "ghostty", "wezterm", "alacritty", "ptyxis", "konsole"]):
-        smoke(binary, name)
+    failures = []
+    names = sys.argv[2:] or ["kitty", "ghostty", "wezterm", "alacritty", "ptyxis", "konsole"]
+    for name in names:
+        try:
+            smoke(binary, name)
+        except Exception as error:
+            failures.append(f"{name}: {error}")
+            print(f"TT_PRIMARY_TERMINAL_FAIL {name}: {error}", file=sys.stderr)
+    if failures:
+        raise SystemExit("\n".join(failures))

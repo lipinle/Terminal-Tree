@@ -181,7 +181,9 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
     // Do not put the long-lived desktop process under the command timeout.
     if kind == DesktopTerminal::Cosmic {
         let mut child = spawn(
-            program.to_str().ok_or_else(|| io::Error::other("invalid executable path"))?,
+            program
+                .to_str()
+                .ok_or_else(|| io::Error::other("invalid executable path"))?,
             &["--working-directory"],
             path,
         )?;
@@ -348,7 +350,9 @@ mod tests {
     fn terminal_tab_path_is_one_argument() {
         let path = std::path::Path::new("/tmp/a folder; not a command");
         use super::DesktopTerminal::*;
-        for kind in [Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, Cosmic, Konsole, Gnome] {
+        for kind in [
+            Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, Cosmic, Konsole, Gnome,
+        ] {
             let command = super::terminal_tab_command(
                 kind,
                 std::path::Path::new("/usr/bin/test-terminal"),
@@ -394,8 +398,14 @@ mod tests {
         assert!(!super::owned_unix_socket(std::path::Path::new("/dev/null")));
         assert_eq!(super::terminal_kind("alacritty", "", false), Alacritty);
         assert_eq!(super::terminal_kind("xterm-256color", "ptyxis", false), Ptyxis);
-        assert_eq!(super::terminal_kind("xterm-256color", "cosmic-term", false), Cosmic);
-        assert_eq!(super::terminal_kind("xterm-256color", "konsole", false), Konsole);
+        assert_eq!(
+            super::terminal_kind("xterm-256color", "cosmic-term", false),
+            Cosmic
+        );
+        assert_eq!(
+            super::terminal_kind("xterm-256color", "konsole", false),
+            Konsole
+        );
         assert_eq!(super::terminal_kind("xterm-256color", "", false), Gnome);
     }
 

@@ -265,7 +265,10 @@ mod tests {
             Kitty
         );
         for terminal in ["alacritty", "ptyxis", "cosmic-term"] {
-            assert_eq!(select(terminal, "xterm-256color", "", false, false, false), Unicode);
+            assert_eq!(
+                select(terminal, "xterm-256color", "", false, false, false),
+                Unicode
+            );
         }
         assert_eq!(select("", "foot", "", false, false, false), Sixel);
         assert_eq!(select("sixel", "xterm", "", false, false, false), Sixel);
