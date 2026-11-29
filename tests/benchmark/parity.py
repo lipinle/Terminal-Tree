@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-language scan compatibility and native terminal smoke tests."""
+"""Independent filesystem scan oracle and native terminal smoke tests."""
 import argparse
 import fcntl
 import os
@@ -8,22 +8,29 @@ import pty
 import select
 import struct
 import subprocess
-import sys
 import tempfile
 import termios
 import time
 
-ROOT = Path(__file__).resolve().parents[2]
+def expected_scan(root, hidden, order, query):
+    entries = []
+    for path in root.iterdir():
+        if not hidden and path.name.startswith("."):
+            continue
+        if query.lower() not in path.name.lower():
+            continue
+        st = path.lstat()
+        primary = {
+            "name": path.name.lower(),
+            "size": -st.st_size,
+            "date": -st.st_mtime_ns,
+            "type": path.suffix[1:].lower(),
+        }[order]
+        entries.append((not path.is_dir(), primary, path.name.lower(), os.fsencode(path)))
+    return [entry[-1] for entry in sorted(entries)]
 
 
 def scan_parity(binary, root):
-    # Only cross-language comparisons require the archived Python runtime.
-    reference = Path(os.environ.get("TT_PYTHON_REFERENCE", str(ROOT / "legacy/python/src")))
-    if not (reference / "tree.py").is_file():
-        raise FileNotFoundError(f"Python compatibility reference not found: {reference}")
-    sys.path.insert(0, str(reference))
-    import tree
-
     root.mkdir()
     names = ("Alpha.txt", "beta.rs", "ข้อมูล.txt", ".hidden", "z space",
              "line\nbreak", "a.tar.gz", "École.txt")
@@ -38,7 +45,7 @@ def scan_parity(binary, root):
     for hidden in (False, True):
         for order in ("name", "size", "date", "type"):
             for query in ("", "ALPHA", "ข้อมูล", "éco"):
-                expected = [os.fsencode(p) for p in tree.scan(str(root), hidden, order, query)]
+                expected = expected_scan(root, hidden, order, query)
                 actual = subprocess.check_output(
                     [binary, "--scan-paths0", str(root), order, str(int(hidden)), query]
                 ).split(b"\0")[:-1]
