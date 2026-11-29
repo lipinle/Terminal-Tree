@@ -164,10 +164,8 @@ mod tests {
         for height in [7, 16, 26, 50] {
             let layout = state.layout(120, height);
             assert_eq!(layout.height, height);
-            assert_eq!(
-                layout.capacity(),
-                usize::from(height.saturating_sub(7)).max(1)
-            );
+            let expected = usize::from(height.saturating_sub(7)).max(1);
+            assert_eq!(layout.capacity(), expected);
         }
     }
 

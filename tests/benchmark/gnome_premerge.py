@@ -56,7 +56,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tt-gnome-") as tmp:
         home = Path(tmp) / "home"
         home.mkdir()
-        fixture = home / "fixture"
+        fixture = home / "fixture with spaces"
         fixture.mkdir()
         (fixture / "child").mkdir()
         (fixture / "sentinel.txt").write_text("preserve")
@@ -124,7 +124,7 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise TimeoutError("external GNOME Terminal tab not observed")
-                assert run("xdotool", "getactivewindow") == window
+                assert run("xdotool", "getwindowfocus") == window
                 run("xdotool", "type", "--clearmodifiers", "printf 'TT_TAB_CWD:%s\\n' \"$PWD\"")
                 run("xdotool", "key", "Return")
                 wait_text("TT_TAB_CWD:" + str(fixture))
