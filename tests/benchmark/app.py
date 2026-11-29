@@ -305,7 +305,9 @@ def main(binary):
                 (b"\x1b[<64;100;8M",b"Page 1/2"),
                 (b"\x1b[B",b"Thumbnail"),
                 (b"\x1bv",b"Expanded Preview"),
-                (b"\x1b",b"Thumbnail"),
+                (b"\x1b[<0;23;26M",b"Open this file in your configured desktop application?"),
+                (b"\x1b",b"Expanded Preview"),
+                (b"\x1b[<0;2;26M",b"Thumbnail"),
             ])
     print("TT_APP dashboard, preview, menus, compact layout and shared clipboard passed")
 

@@ -112,7 +112,9 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
                 match mouse.kind {
                     MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                     MouseEventKind::ScrollDown => top = top.saturating_add(1).min(end),
-                    MouseEventKind::Down(MouseButton::Left) if mouse.row == h - 1 => {
+                    MouseEventKind::Down(MouseButton::Left)
+                        if mouse.row == h - 1 && mouse.modifiers == KeyModifiers::NONE =>
+                    {
                         if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
                             return Ok(false);
                         }

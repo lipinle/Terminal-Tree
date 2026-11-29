@@ -1,7 +1,9 @@
 //! Larger image/PDF view for terminals without native bitmap graphics.
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, MouseEventKind},
+    event::{
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    },
     queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -14,6 +16,7 @@ use std::{
 use terminal_tree::{display_name, visual_preview};
 
 pub fn show(path: &Path) -> io::Result<()> {
+    const FOOTER: &str = "[Back] [Prev] [Next] [Open] | Esc / Left / Right / O";
     let mut page = 1u32;
     let mut slot = super::native_graphics::Slot::new(2);
     let mut force_unicode = false;
@@ -93,7 +96,7 @@ pub fn show(path: &Path) -> io::Result<()> {
             ResetColor,
             MoveTo(0, h - 1),
             Print(super::clip(
-                "Esc back | Left/Right page | O open original in desktop viewer",
+                FOOTER,
                 usize::from(w - 1)
             ))
         )?;
@@ -119,7 +122,31 @@ pub fn show(path: &Path) -> io::Result<()> {
             }
         }
         loop {
-            match event::read()? {
+            let input = match event::read()? {
+                Event::Mouse(m)
+                    if m.row == h - 1
+                        && m.kind == MouseEventKind::Down(MouseButton::Left)
+                        && m.modifiers == KeyModifiers::NONE =>
+                {
+                    let hit = |label| {
+                        crate::dialog_controls::hit(usize::from(w - 1), m.column, FOOTER, label)
+                    };
+                    let code = if hit("[Back]") {
+                        KeyCode::Esc
+                    } else if hit("[Prev]") {
+                        KeyCode::Left
+                    } else if hit("[Next]") {
+                        KeyCode::Right
+                    } else if hit("[Open]") {
+                        KeyCode::Char('o')
+                    } else {
+                        continue;
+                    };
+                    Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+                }
+                other => other,
+            };
+            match input {
                 Event::Resize(_, _) => {
                     super::x11_overlay::refresh();
                     force_unicode = false;
@@ -150,7 +177,7 @@ pub fn show(path: &Path) -> io::Result<()> {
                             page += 1;
                             break;
                         }
-                        KeyCode::Char('o' | 'O') => {
+                        KeyCode::Char('o' | 'O') if k.kind == KeyEventKind::Press => {
                             slot.clear()?;
                             if super::choose(
                                 "Open this file in your configured desktop application?",

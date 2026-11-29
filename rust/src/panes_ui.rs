@@ -2,7 +2,7 @@
 use crate::{clip, Terminal};
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::{Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -266,6 +266,7 @@ enum BookmarkChoice {
 }
 
 fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
+    const FOOTER: &str = "[Back] [Open] [Up] [Down] [Earlier] [Later] [Remove]";
     let mut selected = 0usize;
     let mut top = 0usize;
     loop {
@@ -308,15 +309,52 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
             queue!(
                 out,
                 MoveTo(0, height - 1),
-                Print(clip(
-                    "Up/Down | Enter open | J/K reorder | x remove | Esc back",
-                    limit
-                ))
+                Print(clip(FOOTER, limit))
             )?;
         }
         out.flush()?;
         drop(out);
-        if let Event::Key(key) = event::read()? {
+        let input = match event::read()? {
+            Event::Mouse(m) if height >= 3 && m.modifiers == KeyModifiers::NONE => {
+                let code = match m.kind {
+                    MouseEventKind::ScrollUp => KeyCode::Up,
+                    MouseEventKind::ScrollDown => KeyCode::Down,
+                    MouseEventKind::Down(MouseButton::Left) if m.row == height - 1 => {
+                        let hit = |label| crate::dialog_controls::hit(limit, m.column, FOOTER, label);
+                        if hit("[Back]") {
+                            KeyCode::Esc
+                        } else if hit("[Open]") {
+                            KeyCode::Enter
+                        } else if hit("[Up]") {
+                            KeyCode::Up
+                        } else if hit("[Down]") {
+                            KeyCode::Down
+                        } else if hit("[Earlier]") {
+                            KeyCode::Char('K')
+                        } else if hit("[Later]") {
+                            KeyCode::Char('J')
+                        } else if hit("[Remove]") {
+                            KeyCode::Char('x')
+                        } else {
+                            continue;
+                        }
+                    }
+                    MouseEventKind::Down(MouseButton::Left)
+                        if m.row > 0 && m.row < height - 1 && usize::from(m.column) < limit =>
+                    {
+                        let index = top + usize::from(m.row - 1);
+                        if index < marks.paths().len() {
+                            selected = index;
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
+                Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+            }
+            other => other,
+        };
+        if let Event::Key(key) = input {
             if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
                 continue;
             }
@@ -326,7 +364,7 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
             match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(BookmarkChoice::Cancel),
                 KeyCode::Enter if height >= 3 => return Ok(BookmarkChoice::Open(selected)),
-                KeyCode::Char('x') if height >= 3 => {
+                KeyCode::Char('x') if height >= 3 && key.kind == KeyEventKind::Press => {
                     marks
                         .remove(selected)
                         .map_err(|_| io::Error::other("invalid bookmark selection"))?;
