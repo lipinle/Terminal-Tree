@@ -268,11 +268,7 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
                 queue!(out, MoveTo(0, (i + 1) as u16), Print(clip(line, width)))?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 1),
-                Print(clip(FOOTER, width))
-            )?;
+            queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
         }
         out.flush()?;
         drop(out);
@@ -281,9 +277,7 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
             match mouse.kind {
                 MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                 MouseEventKind::ScrollDown => top = top.saturating_add(1),
-                MouseEventKind::Down(MouseButton::Left)
-                    if h >= 3 && mouse.row == h - 1 =>
-                {
+                MouseEventKind::Down(MouseButton::Left) if h >= 3 && mouse.row == h - 1 => {
                     if dialog_controls::hit(width, mouse.column, FOOTER, "[Close]") {
                         return Ok(false);
                     }
@@ -305,7 +299,9 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
                 {
                     return Ok(true);
                 }
-                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Left => return Ok(false),
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Left => {
+                    return Ok(false)
+                }
                 KeyCode::Up => top = top.saturating_sub(1),
                 KeyCode::Down => top = top.saturating_add(1),
                 KeyCode::PageUp => top = top.saturating_sub(cap),
@@ -348,11 +344,7 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                 }
                 queue!(out, Print(clip(line, width)), ResetColor)?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 1),
-                Print(clip(FOOTER, width))
-            )?;
+            queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
         }
         out.flush()?;
         drop(out);
@@ -372,7 +364,10 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                     }
                 }
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 3 && mouse.row > 0 && mouse.row < h - 1 && usize::from(mouse.column) < width =>
+                    if h >= 3
+                        && mouse.row > 0
+                        && mouse.row < h - 1
+                        && usize::from(mouse.column) < width =>
                 {
                     let index = top + usize::from(mouse.row - 1);
                     if index < lines.len() {

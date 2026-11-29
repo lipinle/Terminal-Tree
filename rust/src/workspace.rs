@@ -73,7 +73,11 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             ))
         )?;
         if let Some(start) = buttons {
-            queue!(out, MoveTo(start as u16, h.saturating_sub(1)), Print(BUTTONS))?;
+            queue!(
+                out,
+                MoveTo(start as u16, h.saturating_sub(1)),
+                Print(BUTTONS)
+            )?;
         }
         out.flush()?;
         drop(out);
@@ -84,9 +88,9 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                     && mouse.row == h - 1
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
             {
-                if let Some(column) = buttons.and_then(|start| {
-                    mouse.column.checked_sub(start as u16)
-                }) {
+                if let Some(column) =
+                    buttons.and_then(|start| mouse.column.checked_sub(start as u16))
+                {
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Cancel]") {
                         return Ok(None);
                     }
@@ -175,7 +179,8 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
                         }
                         if crate::dialog_controls::hit(width, mouse.column, footer, "[Up]") {
                             top = top.saturating_sub(cap);
-                        } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Next]") {
+                        } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Next]")
+                        {
                             top = top.saturating_add(cap).min(end);
                         } else if top == end
                             && crate::dialog_controls::hit(width, mouse.column, footer, "[Confirm]")

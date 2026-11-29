@@ -78,11 +78,7 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                 }
                 queue!(out, Print(super::clip(label, width)), ResetColor)?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 1),
-                Print(super::clip(FOOTER, width))
-            )?;
+            queue!(out, MoveTo(0, h - 1), Print(super::clip(FOOTER, width)))?;
         }
         out.flush()?;
         drop(out);
@@ -143,7 +139,10 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     }
                 }
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 4 && mouse.row >= 2 && mouse.row < h - 1 && usize::from(mouse.column) < width =>
+                    if h >= 4
+                        && mouse.row >= 2
+                        && mouse.row < h - 1
+                        && usize::from(mouse.column) < width =>
                 {
                     if let Some((index, _)) = rows.get(top + usize::from(mouse.row - 2)) {
                         return Ok(Some(*index));

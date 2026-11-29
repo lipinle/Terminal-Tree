@@ -80,15 +80,24 @@ impl State {
                 if mouse.row == row && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                     let footer = self.controls(searching, writable);
                     let width = usize::from(l.width);
-                    let code = if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
-                        Some(KeyCode::Esc)
-                    } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Accept]")
-                        || crate::dialog_controls::hit(width, mouse.column, footer, "[Go]")
-                    {
-                        Some(KeyCode::Enter)
-                    } else {
-                        None
-                    };
+                    let code =
+                        if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
+                            Some(KeyCode::Esc)
+                        } else if crate::dialog_controls::hit(
+                            width,
+                            mouse.column,
+                            footer,
+                            "[Accept]",
+                        ) || crate::dialog_controls::hit(
+                            width,
+                            mouse.column,
+                            footer,
+                            "[Go]",
+                        ) {
+                            Some(KeyCode::Enter)
+                        } else {
+                            None
+                        };
                     if let Some(code) = code {
                         let event = Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
                         if searching {

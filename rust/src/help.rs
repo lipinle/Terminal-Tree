@@ -232,10 +232,17 @@ fn topic(t: &Topic) -> io::Result<()> {
                     width
                 )),
                 MoveTo(0, h - 1),
-                Print(super::clip("[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back", width))
+                Print(super::clip(
+                    "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back",
+                    width
+                ))
             )?;
         } else if h >= 2 {
-            queue!(out, MoveTo(0, h - 1), Print(super::clip("[Back] | Esc back", width)))?;
+            queue!(
+                out,
+                MoveTo(0, h - 1),
+                Print(super::clip("[Back] | Esc back", width))
+            )?;
         }
         out.flush()?;
         drop(out);
