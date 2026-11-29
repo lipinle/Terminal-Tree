@@ -163,7 +163,9 @@ fn render_version(
         return Err(io::Error::other("invalid preview bounds"));
     }
     if !installed() {
-        return Err(io::Error::other("Visual Preview requires the helper, timeout, prlimit and bubblewrap"));
+        return Err(io::Error::other(
+            "Visual Preview requires the helper, timeout, prlimit and bubblewrap",
+        ));
     }
     let helper = crate::helper_paths::find(HELPER)
         .ok_or_else(|| io::Error::other("Visual Preview helper unavailable"))?;

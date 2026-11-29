@@ -1,5 +1,11 @@
 name: Parser fuzz validation
 on:
+  push:
+    branches: ['release-candidate/**']
+    paths:
+      - 'rust/fuzz/**'
+      - 'rust/src/shell_text.rs'
+      - '.github/workflows/rust-fuzz.yml'
   workflow_dispatch:
 permissions:
   contents: read
