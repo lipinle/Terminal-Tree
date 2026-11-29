@@ -2,10 +2,6 @@ name: Parser fuzz validation
 on:
   push:
     branches: ['release-candidate/**']
-    paths:
-      - 'rust/fuzz/**'
-      - 'rust/src/shell_text.rs'
-      - '.github/workflows/rust-fuzz.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +21,13 @@ jobs:
         working-directory: rust
         run: |
           cargo +nightly-2026-06-09 fuzz run shell_screen -- -max_total_time=120 -max_len=4096 -timeout=10 -rss_limit_mb=2048 -dict=fuzz/shell_screen.dict
+      - name: Preserve resolved fuzz dependency lock
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shell-fuzz-dependency-lock
+          path: rust/fuzz/Cargo.lock
+          if-no-files-found: error
+          retention-days: 14
       - name: Preserve failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

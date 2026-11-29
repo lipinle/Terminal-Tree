@@ -10,7 +10,7 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 | Linux Mint | Manual native Cinnamon/X11 test on a supported Mint machine; Xvfb/Ubuntu is not a substitute. Use disposable files, never a production journal. |
 | Installation | Existing manifest, refusal, side-by-side update and uninstall tests; verify stable archive and preserve it while testing the new installation. Roll back by invoking the old executable; do not overwrite old files or automatically migrate existing settings. |
 | Documentation | Main source instructions and explicit boundaries, no obsolete branch checkout. |
-| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 27 required jobs must pass; no release from an alpha version. |
+| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 27 original jobs plus the separate exact-SHA parser fuzz job must pass; no release from an alpha version. |
 
 ## Manual Linux Mint checklist
 
@@ -23,7 +23,7 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 
 ## Release process
 
-Push the candidate to a release-candidate/* branch. Review every required workflow on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
+Push the candidate to a release-candidate/* branch. Review every required workflow, including parser fuzz validation, on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
 
 Keep optional graphics source-only until the separate redistribution audit. Never interpret a passing test matrix as a guarantee against arbitrary concurrent same-user processes or hardware failure. Do not publish solely because a workflow completed.
 
@@ -92,3 +92,5 @@ The 7bad543 candidate passed all 27 required jobs. The six command palette PTY r
 The fcc3110 candidate completed 27/27 required jobs, and the shared chooser visibility unit regression passed all three development build configurations (job 141438806048). The next focused hardening separates the full-label requirement from the Right-arrow activation setting, so the F6 write action chooser also requires a complete visible action name without changing its Enter-only keyboard activation. General data selectors still allow clipped long paths. No transaction or confirmation code changes; new compilation and runtime evidence are pending.
 
 The next targeted F6 regression adds four real PTY cases using a scoped disposable workspace and the empty-clipboard keep-both action. It attempts Enter or mouse activation with hidden/two-row or clipped/narrow geometry, restores the full menu, verifies Right-arrow remains non-activating, then requires the empty-clipboard refusal on normal activation. The fixture file, directory entries, pending journal and terminal attributes must remain unchanged. This is a non-mutating refusal test, not an exhaustive destructive-operation audit. New tests are pending.
+
+The 34ebb85 candidate passed all 27 original jobs; the six shared menu resize PTY cases passed on debug and release in job 141441367610. The next release-validation follow-up triggers the existing parser fuzz workflow on every candidate push and retains its resolved dependency lock as a CI artifact for review. Preflight now requires that one additional successful fuzz job on the exact stable candidate SHA, without replacing or weakening any of the original 27 required jobs or manual validation. The fuzz workspace lock is not yet committed/audited; the change increases CI usage and no new fuzz result is claimed until run. No version bump, tag, merge or publication.
