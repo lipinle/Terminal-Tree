@@ -16,7 +16,7 @@ use std::{
 use terminal_tree::{display_name, visual_preview};
 
 pub fn show(path: &Path) -> io::Result<()> {
-    const FOOTER: &str = "[Back] [Prev] [Next] [Open] | Esc / Left / Right / O";
+    const FOOTER: &str = "[Back] [Prev] [Next] [Open] | Esc / Left / Right / Enter";
     let mut page = 1u32;
     let mut slot = super::native_graphics::Slot::new(2);
     let mut force_unicode = false;
@@ -119,11 +119,13 @@ pub fn show(path: &Path) -> io::Result<()> {
             }
         }
         loop {
-            let input = match event::read()? {
+            let event = event::read()?;
+            if matches!(event, Event::Mouse(_)) && terminal::size()? != (w, h) {
+                break;
+            }
+            let input = match event {
                 Event::Mouse(m)
-                    if m.row == h - 1
-                        && m.kind == MouseEventKind::Down(MouseButton::Left)
-                        && m.modifiers == KeyModifiers::NONE =>
+                    if m.row == h - 1 && crate::dialog_controls::plain_click(&m) =>
                 {
                     let hit = |label| {
                         crate::dialog_controls::hit(usize::from(w - 1), m.column, FOOTER, label)
@@ -174,7 +176,12 @@ pub fn show(path: &Path) -> io::Result<()> {
                             page += 1;
                             break;
                         }
-                        KeyCode::Char('o' | 'O') if k.kind == KeyEventKind::Press => {
+                        KeyCode::Char('o' | 'O') | KeyCode::Enter
+                            if k.kind == KeyEventKind::Press
+                                && !k
+                                    .modifiers
+                                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                        {
                             slot.clear()?;
                             if super::choose(
                                 "Open this file in your configured desktop application?",

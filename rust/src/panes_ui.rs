@@ -278,19 +278,14 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
         let (width, height) = terminal::size()?;
         let limit = usize::from(width.saturating_sub(1));
         let cap = usize::from(height.saturating_sub(2)).max(1);
-        selected = selected.min(marks.paths().len() - 1);
-        if selected < top {
-            top = selected;
-        } else if selected >= top + cap {
-            top = selected + 1 - cap;
-        }
+        crate::dialog_controls::viewport(&mut selected, &mut top, marks.paths().len(), cap);
         let mut out = io::stdout().lock();
         queue!(
             out,
             ResetColor,
             MoveTo(0, 0),
             Clear(ClearType::All),
-            Print(clip("Bookmarks - session only", limit))
+            Print(clip("Bookmarks - session only | Right: actions", limit))
         )?;
         if height >= 3 {
             for (index, path) in marks.paths().iter().enumerate().skip(top).take(cap) {
@@ -312,7 +307,11 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
         }
         out.flush()?;
         drop(out);
-        let input = match event::read()? {
+        let event = event::read()?;
+        if matches!(event, Event::Mouse(_)) && terminal::size()? != (width, height) {
+            continue;
+        }
+        let input = match event {
             Event::Mouse(m) if height >= 3 && m.modifiers == KeyModifiers::NONE => {
                 let code = match m.kind {
                     MouseEventKind::ScrollUp => KeyCode::Up,
@@ -360,9 +359,37 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
             if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
                 return Ok(BookmarkChoice::Exit);
             }
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => return Ok(BookmarkChoice::Cancel),
-                KeyCode::Enter if height >= 3 => return Ok(BookmarkChoice::Open(selected)),
+            if key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                continue;
+            }
+            let code = if key.code == KeyCode::Right && key.kind == KeyEventKind::Press {
+                let labels = [
+                    "Cancel".into(),
+                    "Open bookmark".into(),
+                    "Move earlier".into(),
+                    "Move later".into(),
+                    "Remove bookmark (keep directory)".into(),
+                ];
+                match crate::choose_menu("Bookmark actions", &labels)? {
+                    Some(1) => KeyCode::Enter,
+                    Some(2) => KeyCode::Char('K'),
+                    Some(3) => KeyCode::Char('J'),
+                    Some(4) => KeyCode::Char('x'),
+                    _ => continue,
+                }
+            } else {
+                key.code
+            };
+            match code {
+                KeyCode::Esc | KeyCode::Left | KeyCode::Char('q') => {
+                    return Ok(BookmarkChoice::Cancel)
+                }
+                KeyCode::Enter if height >= 3 && key.kind == KeyEventKind::Press => {
+                    return Ok(BookmarkChoice::Open(selected))
+                }
                 KeyCode::Char('x') if height >= 3 && key.kind == KeyEventKind::Press => {
                     marks
                         .remove(selected)
@@ -380,11 +407,10 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
                         .map_err(|_| io::Error::other("invalid bookmark selection"))?;
                     selected += 1;
                 }
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(marks.paths().len() - 1),
-                KeyCode::Home => selected = 0,
-                KeyCode::End => selected = marks.paths().len() - 1,
-                _ => {}
+                code => {
+                    selected =
+                        crate::dialog_controls::navigate(selected, marks.paths().len(), cap, code);
+                }
             }
         }
     }

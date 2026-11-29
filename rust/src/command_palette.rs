@@ -115,12 +115,8 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     | KeyCode::PageDown
                     | KeyCode::Home
                     | KeyCode::End) => {
-                        selected = crate::dialog_controls::navigate(
-                            selected,
-                            rows.len(),
-                            capacity,
-                            code,
-                        );
+                        selected =
+                            crate::dialog_controls::navigate(selected, rows.len(), capacity, code);
                     }
                     KeyCode::Backspace => {
                         query.pop();

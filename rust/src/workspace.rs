@@ -109,11 +109,14 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         let k = match event::read()? {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
             Event::Mouse(mouse) => {
+                if terminal::size()? != (w, h) {
+                    continue;
+                }
                 match mouse.kind {
                     MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                     MouseEventKind::ScrollDown => top = top.saturating_add(1).min(end),
                     MouseEventKind::Down(MouseButton::Left)
-                        if mouse.row == h - 1 && mouse.modifiers == KeyModifiers::NONE =>
+                        if mouse.row == h - 1 && crate::dialog_controls::plain_click(&mouse) =>
                     {
                         if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
                             return Ok(false);
@@ -140,6 +143,9 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         };
         if cancelled(&k) {
             return Ok(false);
+        }
+        if k.modifiers != KeyModifiers::NONE {
+            continue;
         }
         match k.code {
             KeyCode::Enter if top == end && quick && k.kind == KeyEventKind::Press => {

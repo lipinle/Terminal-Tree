@@ -2,8 +2,7 @@
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 pub fn plain_click(mouse: &MouseEvent) -> bool {
-    mouse.kind == MouseEventKind::Down(MouseButton::Left)
-        && mouse.modifiers == KeyModifiers::NONE
+    mouse.kind == MouseEventKind::Down(MouseButton::Left) && mouse.modifiers == KeyModifiers::NONE
 }
 
 // Preserve focus when the result list shrinks or the terminal is resized.

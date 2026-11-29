@@ -159,6 +159,11 @@ def bookmarks(binary):
             step(b"B", b"no bookmarks; press b to save")
             step(b"b", b"Bookmark saved | 1 locations")
             step(b"B", b"Bookmarks - session only")
+            step(b"\x1b[C", b"Bookmark actions")
+            step(b"\x1b[B" * 4 + b"\r", b"Terminal Tree [panes / read-only]")
+            step(b"B", b"no bookmarks; press b to save")
+            step(b"b", b"Bookmark saved | 1 locations")
+            step(b"B", b"Bookmarks - session only")
             os.write(master, b"\x03")
             assert process.wait(timeout=8) == 0
             assert termios.tcgetattr(slave) == before

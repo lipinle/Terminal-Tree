@@ -75,6 +75,10 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && mouse.modifiers == KeyModifiers::NONE =>
             {
+                if terminal::size()? != (w, h) {
+                    standalone = true;
+                    continue;
+                }
                 let column = usize::from(mouse.column);
                 if mouse.row == field_row && (prefix..field_width).contains(&column) {
                     input.click(column - prefix, available);
@@ -120,7 +124,7 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                 }
                 standalone = true;
             }
-            KeyCode::Enter if k.kind == KeyEventKind::Press => {
+            KeyCode::Enter if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::NONE => {
                 return Ok(Some(input.into_string()))
             }
             _ => input.edit(k, 4096),

@@ -361,6 +361,8 @@ def main(binary):
                 (b"\x1bv",b"Expanded Preview"),
                 (b"\x1b[<0;23;26M",b"Open this file in your configured desktop application?"),
                 (b"\x1b",b"Expanded Preview"),
+                (b"\r",b"Open this file in your configured desktop application?"),
+                (b"\x1b",b"Expanded Preview"),
                 (b"\x1b[<0;2;26M",b"Thumbnail"),
             ])
     print("TT_APP dashboard, preview, menus, compact layout and shared clipboard passed")
