@@ -163,9 +163,7 @@ impl State {
         self.draw_menu_focus(&mut out, width)?;
         if h < 8 {
             queue!(out, ResetColor)?;
-            return self
-                .frame_cache
-                .present(out, w, h, self.prefs.background);
+            return self.frame_cache.present(out, w, h, self.prefs.background);
         }
         let side = if self.active_right { "Right" } else { "Left" };
         let mode = if personal {
@@ -306,8 +304,7 @@ impl State {
             ))
         )?;
         queue!(out, ResetColor)?;
-        self.frame_cache
-            .present(out, w, h, self.prefs.background)
+        self.frame_cache.present(out, w, h, self.prefs.background)
     }
 
     pub fn draw(
@@ -369,9 +366,7 @@ impl State {
                 self.graphics_placed = false;
             }
             queue!(out, ResetColor)?;
-            return self
-                .frame_cache
-                .present(out, w, h, self.prefs.background);
+            return self.frame_cache.present(out, w, h, self.prefs.background);
         }
         let mode = if personal {
             "Personal"
@@ -561,8 +556,7 @@ impl State {
             self.graphics_slot.clear()?;
             self.graphics_placed = false;
         }
-        self.frame_cache
-            .present(out, w, h, self.prefs.background)?;
+        self.frame_cache.present(out, w, h, self.prefs.background)?;
         #[cfg(feature = "native-ops")]
         if l.preview > 0
             && self.visual_bitmap
