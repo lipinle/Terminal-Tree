@@ -2,7 +2,7 @@
 use super::file_rows::{breadcrumb_hit, list_sort_hit};
 use super::geometry::{dual_split, Divider, Layout};
 use super::menus::MENUS;
-use super::view::{preview_hit_row, toolbar_hit, toolbar_start, Cells, View};
+use super::view::{preview_hit_row, reset_button_hit, toolbar_hit, toolbar_start, Cells, View};
 use super::State;
 use crossterm::{
     event::{
@@ -76,6 +76,16 @@ impl State {
         let l = self.layout(w, h);
         if searching {
             return Ok(Some(event));
+        }
+        if let Event::Mouse(mouse) = &event {
+            if mouse.row == 0
+                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse.modifiers == KeyModifiers::NONE
+                && reset_button_hit(l.width, mouse.column)
+            {
+                self.reset_layout();
+                return Ok(None);
+            }
         }
         #[cfg(feature = "native-ops")]
         if self.handle_terminal_input(&event, model, w, full_h, l)? {
@@ -477,7 +487,7 @@ impl State {
     ) -> io::Result<bool> {
         let (terminal_left, terminal_top, terminal_width, terminal_rows) =
             self.terminal_rect(full_h, l);
-        if self.panel_rows(full_h) == 0 {
+        if terminal_rows == 0 || terminal_width < 4 {
             self.terminal_panel.focused = false;
         }
         if let Event::Mouse(mouse) = event {
@@ -533,7 +543,7 @@ impl State {
                     && mouse.row == terminal_top
                     && terminal_width >= 48
                     && mouse.column >= l.width - 9
-                    && mouse.column < l.width
+                    && mouse.column < l.width - 1
                 {
                     self.dragging = Some(Divider::Terminal);
                     return Ok(true);
@@ -615,7 +625,9 @@ impl State {
                 {
                     match mouse.kind {
                         MouseEventKind::Down(MouseButton::Left)
-                            if mouse.row == terminal_top && mouse.column < terminal_left + 7 =>
+                            if mouse.row == terminal_top
+                                && mouse.column > terminal_left
+                                && mouse.column - terminal_left < 7 =>
                         {
                             self.prefs.terminal_visible = false;
                             self.terminal_panel.focused = false;

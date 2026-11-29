@@ -32,6 +32,32 @@ const TOOLBAR: [(&str, &str); 5] = [
     ("Tree", "[Tree]"),
 ];
 
+const RESET_X: u16 = 85;
+const RESET_LABEL: &str = "[Reset]";
+
+pub(super) fn reset_button_hit(width: u16, column: u16) -> bool {
+    let end = RESET_X + RESET_LABEL.len() as u16;
+    width >= end && (RESET_X..end).contains(&column)
+}
+
+pub(super) fn draw_reset_button(
+    out: &mut impl Write,
+    width: u16,
+    prefs: &crate::app_settings::Preferences,
+) -> io::Result<()> {
+    if reset_button_hit(width, RESET_X) {
+        queue!(
+            out,
+            MoveTo(RESET_X, 0),
+            SetBackgroundColor(prefs.selection),
+            SetForegroundColor(prefs.foreground),
+            Print(RESET_LABEL),
+            SetBackgroundColor(prefs.background)
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn preview_hit_row(height: u16, row: u16) -> bool {
     height >= 8 && row >= 3 && row < height.saturating_sub(3)
 }
@@ -125,4 +151,19 @@ pub(super) fn draw_toolbar(
         x += label.len() as u16 + 1;
     }
     Ok(start.saturating_sub(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_button_requires_visible_exact_bounds() {
+        for width in 0..92 {
+            assert!(!reset_button_hit(width, 85));
+        }
+        for column in 0..120 {
+            assert_eq!(reset_button_hit(119, column), (85..92).contains(&column));
+        }
+    }
 }

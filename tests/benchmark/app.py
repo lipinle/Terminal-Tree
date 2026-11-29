@@ -119,11 +119,13 @@ def main(binary):
             (b"\x1b[19~", b"Dual Pane"),
             (b"0", b"Tree View"),
             (b"1", b"Grid View"),
+            (b"\x1b[<0;86;1M", b"Tree View"),
+            (b"1", b"Grid View"),
         ])
         # At 120x26 the sidebar is 19 cells; the console begins at x=20,
         # y=16 and ends above the three-line global status strip.
         session(binary, ["--app", str(root)], root, b"Terminal / Bash |", [
-            (b"\x1b[<0;21;17M",b"[Terminal +]"),
+            (b"\x1b[<0;22;17M",b"[Terminal +]"),
             (b"\x1bh",b"Terminal / Bash |"),
             (b"\x1b[<0;21;18M",b"Terminal / Bash *"),
             (b"\x1b",b"Terminal / Bash |"),

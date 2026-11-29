@@ -423,7 +423,7 @@ impl Panel {
         if top.checked_add(rows - 1).is_none() || left.checked_add(width - 1).is_none() {
             return Err(io::Error::other("terminal panel coordinates out of bounds"));
         }
-        let right = left + width - 1;
+        let right = left + (width - 1);
         let inner = left + 1;
         let width = usize::from(content_width(width));
         let background = panel_background(prefs.background);

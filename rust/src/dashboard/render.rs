@@ -5,7 +5,7 @@ use super::file_rows::{
 };
 use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
-use super::view::{draw_toolbar, Cells, View};
+use super::view::{draw_reset_button, draw_toolbar, Cells, View};
 use super::{DrawStatus, State};
 #[cfg(feature = "native-ops")]
 use crossterm::style::Color;
@@ -61,26 +61,49 @@ impl State {
             queue!(
                 out,
                 MoveTo(X, 0),
-                SetForegroundColor(self.prefs.accent),
+                SetBackgroundColor(self.prefs.selection),
+                SetForegroundColor(self.prefs.foreground),
                 Print(label),
-                SetForegroundColor(self.prefs.foreground)
+                SetBackgroundColor(self.prefs.background)
             )?;
         }
         if width >= 83 {
             queue!(
                 out,
                 MoveTo(78, 0),
-                SetForegroundColor(self.prefs.accent),
+                SetBackgroundColor(self.prefs.selection),
+                SetForegroundColor(self.prefs.foreground),
                 Print(if self.prefs.companions[2] {
                     "[Git]"
                 } else {
                     "[git]"
                 }),
-                SetForegroundColor(self.prefs.foreground)
+                SetBackgroundColor(self.prefs.background)
             )?;
         }
         Ok(())
     }
+    fn controls(&self, searching: bool, writable: bool) -> &'static str {
+        if searching {
+            return "Filter: type text | Enter accept | Esc cancel";
+        }
+        #[cfg(feature = "native-ops")]
+        if self.terminal_panel.focused && self.prefs.terminal_visible {
+            return "TERMINAL ACTIVE | Alt+T Files | Alt+H Hide | Alt+S Shell";
+        }
+        if self.dual {
+            if writable {
+                "FILES ACTIVE | 0 Reset | F8 Single | Tab Switch | F10 Menu"
+            } else {
+                "FILES ACTIVE | 0 Reset | F8 Single | Tab Switch | q Exit"
+            }
+        } else if writable {
+            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | F10 Menu | F1 Help"
+        } else {
+            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | F10 Menu | q Exit"
+        }
+    }
+
     fn disk_status(&mut self, path: &std::path::Path) -> String {
         #[cfg(feature = "native-ops")]
         {
@@ -155,6 +178,7 @@ impl State {
         )?;
         #[cfg(feature = "native-ops")]
         self.terminal_button(&mut out, width)?;
+        draw_reset_button(&mut out, width, &self.prefs)?;
         if h < 8 {
             queue!(out, ResetColor)?;
             return self
@@ -294,16 +318,7 @@ impl State {
             MoveTo(0, h - 2),
             Print(crate::clip(&detail, usize::from(width))),
             MoveTo(0, h - 1),
-            Print(crate::clip(
-                if searching {
-                    "Filter: type text | Enter accept | Esc cancel"
-                } else if writable {
-                    "0 Reset  F8 Single  Tab Switch  Ctrl+C/X/V Transfer  F10 Menu"
-                } else {
-                    "0 Reset  F8 Single  Tab Switch  F10 Menu  Ctrl+F Filter  q Exit"
-                },
-                usize::from(width)
-            ))
+            Print(crate::clip(self.controls(searching, writable), usize::from(width)))
         )?;
         #[cfg(feature = "native-ops")]
         self.draw_terminal(&mut out, full_h, self.layout(w, h), model)?;
@@ -358,6 +373,7 @@ impl State {
         )?;
         #[cfg(feature = "native-ops")]
         self.terminal_button(&mut out, l.width)?;
+        draw_reset_button(&mut out, l.width, &self.prefs)?;
         if h < 8 {
             #[cfg(feature = "native-ops")]
             {
@@ -540,16 +556,7 @@ impl State {
             MoveTo(0, full_h - 2),
             Print(crate::clip(&detail, usize::from(l.width))),
             MoveTo(0, full_h - 1),
-            Print(crate::clip(
-                if searching {
-                    "Filter: type text | Enter accept | Esc cancel"
-                } else if writable {
-                    "1 Grid  2 List  3 Tree  0 Reset  F10 Menu  F1 Help  F2 Rename  F8 Dual"
-                } else {
-                    "1 Grid  2 List  3 Tree  0 Reset  F10 Menu  F1 Help  F8 Dual  q Exit"
-                },
-                usize::from(l.width)
-            ))
+            Print(crate::clip(self.controls(searching, writable), usize::from(l.width)))
         )?;
         #[cfg(feature = "native-ops")]
         self.draw_terminal(&mut out, full_h, l, model)?;
