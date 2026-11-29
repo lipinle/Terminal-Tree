@@ -81,7 +81,8 @@ impl LineEdit {
         let mut used = 1;
         for (index, c) in self.text[..self.cursor].char_indices().rev() {
             let mut buf = [0; 4];
-            let escaped = terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
+            let escaped =
+                terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
             let cells = escaped.width();
             if used + cells > width {
                 break;
@@ -109,7 +110,8 @@ impl LineEdit {
                 x += 1;
             }
             let mut buf = [0; 4];
-            let escaped = terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
+            let escaped =
+                terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
             let cells = escaped.width();
             if column < x + cells {
                 target = index;
@@ -126,9 +128,8 @@ impl LineEdit {
             return String::new();
         }
         let start = self.visible_start(width);
-        let before = terminal_tree::display_name(std::ffi::OsStr::new(
-            &self.text[start..self.cursor],
-        ));
+        let before =
+            terminal_tree::display_name(std::ffi::OsStr::new(&self.text[start..self.cursor]));
         let after = terminal_tree::display_name(std::ffi::OsStr::new(&self.text[self.cursor..]));
         let marker = if self.cursor == self.text.len() {
             "_"
