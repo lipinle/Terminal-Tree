@@ -78,9 +78,13 @@ def terminal_sample(command, env, timeout):
         os.close(slave)
 
 
-def nemo_ready(atspi, desktop):
+def nemo_ready(atspi, desktop, observed):
     for app in desktop:
-        if app is None or "nemo" not in (app.name or "").lower():
+        if app is None:
+            continue
+        if len(observed) < 80:
+            observed.add(("application", app.name or ""))
+        if "nemo" not in (app.name or "").lower():
             continue
         pending = [app]
         visited = 0
@@ -89,8 +93,20 @@ def nemo_ready(atspi, desktop):
             visited += 1
             if node is None:
                 continue
-            if MARKER in (node.name or "") and node.getState().contains(atspi.STATE_SHOWING):
-                return True
+            name = node.name or ""
+            role = node.getRoleName()
+            if len(observed) < 80:
+                observed.add((role, name[:120]))
+            if node.getState().contains(atspi.STATE_SHOWING):
+                if MARKER in name:
+                    return True
+                # GtkTreeView may expose the filename via a cell text interface.
+                if role in ("table cell", "text", "label", "icon"):
+                    try:
+                        if MARKER in node.queryText().getText(0, -1):
+                            return True
+                    except (NotImplementedError, RuntimeError):
+                        pass
             count = max(0, min(node.childCount, 4096 - visited - len(pending)))
             pending.extend(node.getChildAtIndex(i) for i in reversed(range(count)))
     return False
@@ -98,7 +114,16 @@ def nemo_ready(atspi, desktop):
 
 def nemo_sample(command, env, timeout):
     import pyatspi
+    # Use the accessible list view in a private profile, not the user's settings.
+    env = dict(env, GSETTINGS_BACKEND="keyfile")
+    subprocess.run(["gsettings", "set", "org.nemo.preferences", "default-folder-viewer",
+                    "list-view"], env=env, check=True, timeout=10)
+    view = subprocess.check_output(["gsettings", "get", "org.nemo.preferences",
+                                    "default-folder-viewer"], env=env, text=True, timeout=10)
+    if view.strip() != "'list-view'":
+        raise RuntimeError("Nemo private list-view configuration not applied")
     desktop = pyatspi.Registry.getDesktop(0)
+    observed = set()
     start = time.perf_counter()
     process = subprocess.Popen(command, env=env, start_new_session=True,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -107,7 +132,7 @@ def nemo_sample(command, env, timeout):
             if process.poll() is not None:
                 raise RuntimeError(f"Nemo exited before readiness: {process.returncode}")
             try:
-                ready = nemo_ready(pyatspi, desktop)
+                ready = nemo_ready(pyatspi, desktop, observed)
             except (RuntimeError, LookupError):
                 ready = False
             if ready:
@@ -115,7 +140,7 @@ def nemo_sample(command, env, timeout):
                 time.sleep(0.25)
                 return dict(first_entry_ms=ready_ms, main_rss_kib=rss(process.pid))
             time.sleep(0.025)
-        raise TimeoutError("fixture entry not found in Nemo accessibility tree")
+        raise TimeoutError(f"fixture entry not found in Nemo accessibility tree; observed={sorted(observed)!r}")
     finally:
         stop(process)
 
@@ -131,7 +156,7 @@ def main():
     if not 1 <= args.entries <= 10000 or not 1 <= args.rounds <= 20 or not 1 <= args.timeout <= 120:
         parser.error("entries 1..10000, rounds 1..20, timeout 1..120")
     binary = str(args.binary.resolve(strict=True))
-    tools = {name: shutil.which(name) for name in ("nemo", "yazi", "setsid", "xvfb-run", "dbus-run-session")}
+    tools = {name: shutil.which(name) for name in ("nemo", "yazi", "setsid", "xvfb-run", "dbus-run-session", "gsettings")}
     missing = [name for name, path in tools.items() if not path]
     if missing:
         parser.error("missing benchmark-only tools: " + ", ".join(missing))
@@ -172,7 +197,7 @@ def main():
         assert sorted((p.name, p.read_bytes()) for p in fixture.iterdir()) == expected
     report = {
         "entries": args.entries, "rounds": args.rounds, "versions": versions,
-        "readiness": {"nemo": "AT-SPI visible fixture entry",
+        "readiness": {"nemo": "AT-SPI visible fixture entry in list view",
                       "terminal-tree": "PTY output fixture entry", "yazi": "PTY output fixture entry"},
         "rss_scope": "main process only, excludes descendants and display infrastructure",
         "samples": samples,
