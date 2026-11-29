@@ -765,35 +765,23 @@ impl State {
                         KeyCode::Char('l' | 'c') if k.modifiers == KeyModifiers::CONTROL => {
                             self.location = None
                         }
-                        KeyCode::Char('a') if k.modifiers == KeyModifiers::CONTROL => input.clear(),
-                        KeyCode::Backspace => {
-                            input.pop();
-                        }
                         KeyCode::Enter => {
-                            if input.is_empty() {
+                            if input.as_str().is_empty() {
                                 return Ok(true);
                             }
+                            let input = input.as_str();
                             let path = if input == "~" || input.starts_with("~/") {
                                 crate::platform::home_dir()
                                     .ok_or_else(|| io::Error::other("home unavailable"))?
                                     .join(input.strip_prefix("~/").unwrap_or(""))
                             } else {
-                                model.directory.join(input.as_str())
+                                model.directory.join(input)
                             };
                             model.go(path.canonicalize()?)?;
                             self.location = None;
                             self.preview_key = None;
                         }
-                        KeyCode::Char(c)
-                            if !c.is_control()
-                                && !k
-                                    .modifiers
-                                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-                                && input.len() + c.len_utf8() <= 4096 =>
-                        {
-                            input.push(c)
-                        }
-                        _ => (),
+                        _ => input.edit(*k, 4096),
                     }
                 }
                 Event::Mouse(mouse)
@@ -1228,10 +1216,10 @@ mod tests {
         let mut model = Model::new(f.0.clone()).unwrap();
         let mut state = State::new(None);
         let l = Layout::new(120, 26, true);
-        state.location = Some(String::new());
+        state.location = Some(crate::line_edit::LineEdit::default());
         let key = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
         assert!(state.handle_location_input(&key, &mut model, l).unwrap());
-        assert_eq!(state.location.as_deref(), Some("q"));
+        assert_eq!(state.location.as_ref().map(|input| input.as_str()), Some("q"));
         let cancel = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(state.handle_location_input(&cancel, &mut model, l).unwrap());
         assert!(state.location.is_none());

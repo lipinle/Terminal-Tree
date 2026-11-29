@@ -56,20 +56,22 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     lines
 }
 pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
-    const BUTTONS: &str = "[Cancel] [OK]";
-    let mut input = String::new();
+    const BUTTONS: &str = "[Cancel] [Clear] [OK]";
+    let mut input = crate::line_edit::LineEdit::default();
     loop {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
         let buttons = (width >= 40).then(|| width - BUTTONS.len());
+        let field_width = buttons.map_or(width, |start| start - 1);
+        let available = field_width.saturating_sub(label.len() + 1);
         let mut out = io::stdout().lock();
         queue!(
             out,
             MoveTo(0, h.saturating_sub(1)),
             Clear(ClearType::CurrentLine),
             Print(super::clip(
-                &format!("{label} {}", display_name(OsStr::new(&input))),
-                buttons.map_or(width, |start| start - 1)
+                &format!("{label} {}", input.display(available)),
+                field_width
             ))
         )?;
         if let Some(start) = buttons {
@@ -94,8 +96,11 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Cancel]") {
                         return Ok(None);
                     }
+                    if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Clear]") {
+                        input.clear();
+                    }
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[OK]") {
-                        return Ok(Some(input));
+                        return Ok(Some(input.into_string()));
                     }
                 }
                 continue;
@@ -106,14 +111,8 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             return Ok(None);
         }
         match k.code {
-            KeyCode::Enter => return Ok(Some(input)),
-            KeyCode::Backspace => {
-                input.pop();
-            }
-            KeyCode::Char(c) if !c.is_control() && input.len() + c.len_utf8() <= 4096 => {
-                input.push(c)
-            }
-            _ => (),
+            KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(input.into_string())),
+            _ => input.edit(k, 4096),
         }
     }
 }

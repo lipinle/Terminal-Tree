@@ -25,6 +25,7 @@ mod command_palette;
 mod dashboard;
 mod dashboard_frame;
 mod dialog_controls;
+mod line_edit;
 mod edition;
 mod file_icons;
 #[cfg(feature = "native-ops")]

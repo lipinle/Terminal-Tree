@@ -42,7 +42,9 @@ impl State {
     pub(super) fn start_location(&mut self, model: &Model) {
         self.expanded_tree = None;
         self.side_focus = false;
-        self.location = Some(model.directory.to_str().unwrap_or("").to_owned());
+        self.location = Some(crate::line_edit::LineEdit::new(
+            model.directory.to_str().unwrap_or("").to_owned(),
+        ));
     }
 
     fn open_expanded(&mut self, model: &mut Model) -> io::Result<()> {

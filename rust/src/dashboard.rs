@@ -76,7 +76,7 @@ pub struct State {
     pane_switched: bool,
     view: View,
     zoom: usize,
-    location: Option<String>,
+    location: Option<crate::line_edit::LineEdit>,
     expanded_tree: Option<TreeModel>,
     tabs: Vec<Option<Tab>>,
     active_tab: usize,

@@ -419,7 +419,10 @@ impl State {
             l.width
         };
         let path = if let Some(input) = &self.location {
-            format!("Location: {}_", display_name(std::ffi::OsStr::new(input)))
+            format!(
+                "Location: {}",
+                input.display(usize::from(path_width.saturating_sub(10)))
+            )
         } else {
             breadcrumb(&model.directory)
         };
