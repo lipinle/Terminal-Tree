@@ -99,6 +99,46 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
         assert result.returncode!=0
     refuse(target)
     refuse(alias,"--yes")
+    # Every refused uninstall must preserve all managed bytes and any
+    # unrelated target of a link, including a hard link with valid contents.
+    sentinel=base/"outside-sentinel"
+    sentinel.write_bytes(original_integration)
+    sentinel.chmod(0o600)
+    integration.unlink()
+    integration.symlink_to(sentinel)
+    refuse(target,"--yes")
+    assert integration.is_symlink() and sentinel.read_bytes()==original_integration
+    assert binary.read_bytes()==before
+    integration.unlink()
+    os.link(sentinel,integration)
+    refuse(target,"--yes")
+    assert integration.samefile(sentinel) and sentinel.read_bytes()==original_integration
+    integration.unlink()
+    integration.write_bytes(original_integration)
+    integration.chmod(0o600)
+    integration.chmod(0o666)
+    refuse(target,"--yes")
+    assert integration.read_bytes()==original_integration
+    integration.chmod(0o600)
+    manifest_before=manifest.read_bytes()
+    manifest.write_bytes(b"0"*64+b"  /outside-sentinel\n"+b"0"*76)
+    refuse(target,"--yes")
+    assert sentinel.read_bytes()==original_integration and binary.read_bytes()==before
+    manifest.write_bytes(manifest_before)
+    target.chmod(0o755)
+    refuse(target,"--yes")
+    assert binary.read_bytes()==before and integration.read_bytes()==original_integration
+    target.chmod(0o700)
+    if stable is not None:
+        refuse(stable,"--yes")
+        assert {p.name: p.read_bytes() for p in stable.iterdir()} == stable_before
+        invalid_update=base/"invalid-stable-update"
+        result=subprocess.run(["bash",str(ROOT/"rust/install-preview.sh"),"--update",str(stable),str(invalid_update)],
+                              env=env,capture_output=True,timeout=15)
+        assert result.returncode!=0 and not invalid_update.exists()
+        assert {p.name: p.read_bytes() for p in stable.iterdir()} == stable_before
+    subprocess.run(["bash",str(verify),str(target)],check=True,env=env,timeout=15)
+    print("TT_INSTALL_REFUSALS links, permissions, manifest and unmanaged stable archive passed")
     extra=target/"user-note"
     extra.write_bytes(b"keep")
     refuse(target,"--yes")
@@ -115,5 +155,10 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
     if stable is not None:
         assert {p.name: p.read_bytes() for p in stable.iterdir()} == stable_before
         assert subprocess.check_output([str(stable / "terminal-tree"), "--version"], text=True).strip() == "terminal-tree Rust 3.0.0"
-        print("TT_STABLE_ROLLBACK preserved stable 3.0.0 archive and executable")
+        subprocess.run(["bash",str(uninstall),str(updated),"--yes"],check=True,env=env,timeout=15)
+        assert updated.is_dir() and not list(updated.iterdir())
+        assert {p.name: p.read_bytes() for p in stable.iterdir()} == stable_before
+        assert sentinel.read_bytes()==original_integration and rc.read_bytes()==b"# untouched\n"
+        assert subprocess.check_output([str(stable / "terminal-tree"), "--version"], text=True).strip() == "terminal-tree Rust 3.0.0"
+        print("TT_STABLE_ROLLBACK preserved stable 3.0.0 after both preview uninstalls")
     print("TT_PREVIEW_INSTALL install, side-by-side update, guarded uninstall and untouched bashrc passed")

@@ -104,7 +104,7 @@ Install [Rust](https://www.rust-lang.org/tools/install) first. On Ubuntu or Linu
 
 ~~~bash
 sudo apt install git build-essential coreutils gzip
-git clone --branch main \
+git clone --branch release-candidate/3.1.0-p0 \
   https://github.com/lipinle/Terminal-Tree.git terminal-tree-source
 cd terminal-tree-source
 bash rust/install-preview.sh "$HOME/terminal-tree-preview"
@@ -116,7 +116,7 @@ Open the application:
 "$HOME/terminal-tree-preview/terminal-tree" --app "$HOME"
 ~~~
 
-The installer uses a new directory and does not replace existing Terminal Tree installations or change your shell configuration. Run the installer as your normal user.
+The installer uses a new directory and does not replace existing Terminal Tree installations or change your shell configuration. Run the installer as your normal user. This checkout is a release candidate, not a published 3.1.0 stable release.
 
 For optional Bash navigation commands, run:
 
@@ -153,7 +153,7 @@ bash rust/install-preview.sh --update \
 
 The update installs alongside the old version. Try the new executable before removing the previous installation. Use a fresh destination name each time. Rebuild any optional helpers from the same checkout if you use them.
 
-For stable archives, download and verify the next release and extract into a new directory rather than overwriting the old version.
+The 3.0.0 release archive is not a manifest-managed preview: do not pass it to `--update` or the preview uninstaller. To try this candidate alongside 3.0.0, use the fresh-directory install command above, keep the old executable, and use a separate `TT_APP_CONFIG_DIR` and disposable workspace for candidate testing. Roll back by running the old executable; no automatic settings migration is performed. For future stable archives, download and verify the next release and extract into a new directory rather than overwriting the old version.
 
 ### Uninstall
 
@@ -241,7 +241,7 @@ Open **Add-ons**, enable the integrations you want, then use **Tools** or Ctrl+P
 
 ### Image and PDF previews (experimental)
 
-Install the [Visual Preview helper](visual-preview/README.md) from source into your own home directory (no sudo required), then enable **Visual Preview** in Add-ons. Select an image or PDF; scroll to turn PDF pages and use Alt+V to expand.
+Install the distribution `bubblewrap` package and the [Visual Preview helper](visual-preview/README.md) from source into your own home directory (no sudo for the helper), then enable **Visual Preview** in Add-ons. The decoder requires a functioning sandbox and refuses rendering if isolation fails. Select an image or PDF; scroll to turn PDF pages and use Alt+V to expand.
 
 For GNOME Terminal on X11, the optional [X11 Overlay helper](x11-overlay/README.md) provides higher-resolution previews.
 
