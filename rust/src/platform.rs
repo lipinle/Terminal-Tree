@@ -118,8 +118,12 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
     let status = terminal_tab_command(kind, &program, path, &socket, &id).status()?;
     if !status.success() {
         let hint = match kind {
-            DesktopTerminal::Kitty => "Kitty refused the tab request; check local remote-control permission",
-            DesktopTerminal::Ghostty => "Ghostty tab request failed; +new-tab requires Ghostty 1.4 or later",
+            DesktopTerminal::Kitty => {
+                "Kitty refused the tab request; check local remote-control permission"
+            }
+            DesktopTerminal::Ghostty => {
+                "Ghostty tab request failed; +new-tab requires Ghostty 1.4 or later"
+            }
             DesktopTerminal::Gnome => "GNOME Terminal tab request failed",
         };
         return Err(io::Error::other(format!("{hint} ({status})")));
@@ -157,7 +161,7 @@ fn terminal_tab_command(
         DesktopTerminal::Kitty => {
             command
                 .args(["@", "--to", socket, "launch", "--type=tab"])
-                .arg(format!("--match=id:{id}"))
+                .arg(format!("--match=window_id:{id}"))
                 .arg("--cwd")
                 .arg(path);
         }
@@ -249,6 +253,9 @@ mod tests {
                 assert_eq!(args.last().copied(), Some(expected.as_os_str()));
             } else {
                 assert_eq!(args.last().copied(), Some(path.as_os_str()));
+            }
+            if kind == Kitty {
+                assert!(args.contains(&std::ffi::OsStr::new("--match=window_id:42")));
             }
             assert_eq!(command.get_program(), "/usr/bin/timeout");
             assert_eq!(command.get_current_dir(), Some(std::path::Path::new("/")));

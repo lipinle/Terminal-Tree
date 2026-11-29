@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real Kitty/Ghostty desktop smoke, with transcript oracle; not a pixel test."""
+import json
 import os
 from pathlib import Path
 import shlex
@@ -46,9 +47,13 @@ def smoke(binary, name):
         for key in ("TMUX", "STY", "KITTY_WINDOW_ID", "KITTY_LISTEN_ON",
                     "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY"):
             env.pop(key, None)
+        socket = f"unix:{base / 'kitty.sock'}"
         if name == "kitty":
+            # Private, disposable CI socket only. Production never enables RC.
             command = ["kitty", "--config", "NONE", "--title", title,
-                       "-o", "linux_display_server=x11", *runner]
+                       "-o", "linux_display_server=x11",
+                       "-o", "allow_remote_control=socket-only",
+                       "--listen-on", socket, *runner]
         else:
             command = ["ghostty", "--gtk-single-instance=false", f"--title={title}",
                        "-e", *runner]
@@ -84,6 +89,27 @@ def smoke(binary, name):
                 step("3", b"Tree View")
                 xdo("windowsize", window, "1400", "850")
                 time.sleep(0.5)
+                if name == "kitty":
+                    def remote(*args):
+                        return subprocess.check_output(
+                            ["kitty", "@", "--to", socket, *args],
+                            env=env, text=True, timeout=5)
+
+                    def tabs():
+                        return [tab for os_window in json.loads(remote("ls"))
+                                for tab in os_window["tabs"]]
+
+                    assert len(tabs()) == 1
+                    xdo("key", "--clearmodifiers", "ctrl+y")
+                    opened = wait(lambda: tabs() if len(tabs()) == 2 else None,
+                                  "Kitty external tab not created")
+                    children = [w for tab in opened for w in tab["windows"]
+                                if w.get("is_focused")]
+                    assert len(children) == 1
+                    assert Path(children[0]["cwd"]) == fixture
+                    remote("close-tab", "--match", f"window_id:{children[0]['id']}")
+                    wait(lambda: len(tabs()) == 1, "Kitty external tab did not close")
+                    print("TT_PRIMARY_KITTY_TAB current directory passed")
                 xdo("key", "--clearmodifiers", "q")
                 wait(status.exists, f"{name}: app did not exit")
                 assert status.read_text() == "0"
