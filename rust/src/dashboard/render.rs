@@ -98,7 +98,7 @@ impl State {
         Ok(())
     }
 
-    pub(super) fn controls(&self, searching: bool, writable: bool) -> &'static str {
+    pub(super) fn controls(&self, searching: bool, _writable: bool) -> &'static str {
         if searching {
             return "Filter: type text | [Accept] [Cancel] | Enter/Esc";
         }
@@ -113,13 +113,7 @@ impl State {
             return "TERMINAL ACTIVE | Alt+T Files | Alt+H Hide | Alt+S Shell";
         }
         if self.dual {
-            if writable {
-                "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
-            } else {
-                "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
-            }
-        } else if writable {
-            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | Up at top: Menu"
+            "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
         } else {
             "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | Up at top: Menu"
         }

@@ -183,9 +183,8 @@ impl State {
             } else {
                 1
             };
-            let at_top = !self.side_focus
-                && self.expanded_tree.is_none()
-                && model.selected < columns;
+            let at_top =
+                !self.side_focus && self.expanded_tree.is_none() && model.selected < columns;
             match self.menu_navigation(*key, at_top) {
                 MenuNavigation::Pass => (),
                 MenuNavigation::Consumed => return Ok(None),
@@ -1136,20 +1135,34 @@ mod tests {
     fn arrow_menu_focus_does_not_open_on_repeat_or_trap_navigation() {
         let mut state = State::new(None);
         let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
-        let repeat = KeyEvent::new_with_kind(
-            KeyCode::Up,
-            KeyModifiers::NONE,
-            KeyEventKind::Repeat,
-        );
+        let repeat = KeyEvent::new_with_kind(KeyCode::Up, KeyModifiers::NONE, KeyEventKind::Repeat);
         assert_eq!(state.menu_navigation(repeat, true), MenuNavigation::Pass);
-        assert_eq!(state.menu_navigation(key(KeyCode::Up), false), MenuNavigation::Pass);
-        assert_eq!(state.menu_navigation(key(KeyCode::Up), true), MenuNavigation::Consumed);
+        assert_eq!(
+            state.menu_navigation(key(KeyCode::Up), false),
+            MenuNavigation::Pass
+        );
+        assert_eq!(
+            state.menu_navigation(key(KeyCode::Up), true),
+            MenuNavigation::Consumed
+        );
         assert!(state.menu_focused);
-        assert_eq!(state.menu_navigation(repeat, true), MenuNavigation::Consumed);
-        assert_eq!(state.menu_navigation(key(KeyCode::Down), true), MenuNavigation::Consumed);
+        assert_eq!(
+            state.menu_navigation(repeat, true),
+            MenuNavigation::Consumed
+        );
+        assert_eq!(
+            state.menu_navigation(key(KeyCode::Down), true),
+            MenuNavigation::Consumed
+        );
         assert!(!state.menu_focused);
-        assert_eq!(state.menu_navigation(key(KeyCode::Up), true), MenuNavigation::Consumed);
-        assert_eq!(state.menu_navigation(key(KeyCode::Right), true), MenuNavigation::Open);
+        assert_eq!(
+            state.menu_navigation(key(KeyCode::Up), true),
+            MenuNavigation::Consumed
+        );
+        assert_eq!(
+            state.menu_navigation(key(KeyCode::Right), true),
+            MenuNavigation::Open
+        );
         assert!(!state.menu_focused);
     }
 
