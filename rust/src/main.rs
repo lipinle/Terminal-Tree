@@ -51,9 +51,9 @@ mod shell_text;
 mod sixel;
 #[cfg(feature = "native-ops")]
 mod terminal_panel;
+mod text_prompt;
 #[cfg(feature = "native-ops")]
 mod tools_ui;
-mod text_prompt;
 mod tree_ui;
 #[cfg(feature = "native-ops")]
 mod visual_ui;
