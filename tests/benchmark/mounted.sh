@@ -14,4 +14,9 @@ trap cleanup EXIT
 sudo mount -t tmpfs -o "size=8M,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" tmpfs "$ext"
 mkdir "$ext/nested" "$home/bind-source"
 sudo mount --bind "$home/bind-source" "$ext/nested"
-TT_TEST_HOME="$home" TT_TEST_EXTERNAL_ROOT="$ext" cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --test mounted -- --ignored --nocapture
+features=${1:-native-ops}
+case "$features" in
+    native-ops|native-ops,paranoid-preview) ;;
+    *) exit 2 ;;
+esac
+TT_TEST_HOME="$home" TT_TEST_EXTERNAL_ROOT="$ext" cargo test --locked --manifest-path rust/Cargo.toml --features "$features" --test mounted -- --ignored --nocapture

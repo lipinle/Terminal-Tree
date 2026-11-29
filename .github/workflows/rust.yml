@@ -43,7 +43,9 @@ jobs:
           tar -C rust/target/release -czf "$RUNNER_TEMP/tt-edition-artifacts/terminal-tree-standard-preview.tar.gz" terminal-tree
           tar -C "$RUNNER_TEMP/tt-paranoid-preview/release" -czf "$RUNNER_TEMP/tt-edition-artifacts/terminal-tree-paranoid-preview.tar.gz" terminal-tree
       - name: Test actual limited filesystem, mount isolation and permissions
-        run: bash tests/benchmark/mounted.sh
+        run: |
+          bash tests/benchmark/mounted.sh native-ops
+          bash tests/benchmark/mounted.sh native-ops,paranoid-preview
       - name: Independent scan oracle and terminal smoke test
         run: |
           python3 tests/benchmark/parity.py --binary rust/target/release/terminal-tree
@@ -60,7 +62,9 @@ jobs:
       - name: Exercise batch operations through PTY
         run: python3 tests/benchmark/batch.py rust/target/release/terminal-tree
       - name: Exercise recovery and view controls through PTY
-        run: python3 tests/benchmark/ui_tools.py rust/target/release/terminal-tree
+        run: |
+          python3 tests/benchmark/ui_tools.py rust/target/release/terminal-tree
+          python3 tests/benchmark/ui_tools.py "$RUNNER_TEMP/tt-paranoid-preview/release/terminal-tree"
       - name: Exercise categorized help in small terminal
         run: python3 tests/benchmark/help.py rust/target/release/terminal-tree
       - name: Test secure result channel and preview shell syntax

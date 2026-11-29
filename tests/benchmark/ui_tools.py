@@ -23,7 +23,8 @@ def main(binary):
                     stdin=slave,stdout=slave,stderr=slave,env=dict(os.environ,TERM="xterm-256color",HOME=str(root)))
             def wait(marker):wait_output(master,p,marker)
             def send(keys):os.write(master,keys)
-            p=launch();wait(b"Rust / workspace")
+            p=launch();wait(b"Recovery - pending journal")
+            send(b"q");wait(b"Rust / workspace")
             send(b"j");wait(b"Recovery - pending journal")
             send(b"q");wait(b"Pending records: 1")
             assert record.read_bytes()==original
@@ -42,7 +43,8 @@ def main(binary):
             send(b"\x1b");wait(b"Rust / workspace")
             send(b"q");assert p.wait(timeout=8)==0
             assert termios.tcgetattr(slave)==before
-            p=launch();wait(b"kind Directories")
+            p=launch();wait(b"Recovery - pending journal")
+            send(b"q");wait(b"kind Directories")
             send(b"q");assert p.wait(timeout=8)==0
             assert record.read_bytes()==original and (root/"file").read_bytes()==b"unchanged"
             assert not (root/"unused").exists()
@@ -87,6 +89,16 @@ def retained_recovery(binary):
             def step(keys, marker):
                 os.write(master, keys)
                 wait_output(master, process, marker)
+            if subprocess.check_output([binary, "--edition"]).strip() == b"standard":
+                step(b"O", b"Retained recovery copy requires Paranoid Edition")
+                os.write(master, b"q")
+                assert process.wait(timeout=8) == 0
+                assert termios.tcgetattr(slave) == before
+                assert record.read_bytes() == before_record
+                assert not original.exists() and not (root / "recovered").exists()
+                assert published.read_bytes() == retained.read_bytes() == b"retained evidence"
+                print("TT_RETAINED_RECOVERY_PTY Standard refuses advanced recovery")
+                return
             step(b"O", b"Original absolute path")
             step(os.fsencode(original) + b"\r", b"Retained move transaction ID:")
             step(txid.encode() + b"\r", b"Name:")

@@ -258,7 +258,9 @@ impl Screen {
         line
     }
     fn remember(&mut self, row: Vec<Cell>) {
-        let line = Self::line(&row);
+        self.remember_line(Self::line(&row));
+    }
+    fn remember_line(&mut self, line: Line) {
         self.history_bytes += line.len();
         self.history.push_back(line);
         while self.history.len() > HISTORY_ROWS || self.history_bytes > HISTORY_BYTES {
@@ -269,30 +271,38 @@ impl Screen {
             }
         }
     }
-    fn blank_row(&self) -> Vec<Cell> {
-        vec![
-            Cell {
-                style: self.style,
-                ..Cell::default()
-            };
-            self.cols
-        ]
+    // Recycle existing row and cell allocations. Rotate the region once,
+    // rather than shifting the entire grid and allocating rows per step.
+    fn clear_rows(rows: &mut [Vec<Cell>], style: Style) {
+        for row in rows {
+            for cell in row {
+                cell.text.clear();
+                cell.style = style;
+                cell.wide = 0;
+            }
+        }
     }
     fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, history: bool) {
         let count = count.min(bottom - top + 1);
-        for _ in 0..count {
-            let row = self.grid.remove(top);
-            if history && top == 0 && bottom == self.rows - 1 && self.primary.is_none() {
-                self.remember(row);
-            }
-            self.grid.insert(bottom, self.blank_row());
+        if count == 0 {
+            return;
         }
+        if history && top == 0 && bottom == self.rows - 1 && self.primary.is_none() {
+            for index in top..top + count {
+                let line = Self::line(&self.grid[index]);
+                self.remember_line(line);
+            }
+        }
+        self.grid[top..=bottom].rotate_left(count);
+        Self::clear_rows(&mut self.grid[bottom + 1 - count..=bottom], self.style);
     }
     fn scroll_down(&mut self, top: usize, bottom: usize, count: usize) {
-        for _ in 0..count.min(bottom - top + 1) {
-            self.grid.remove(bottom);
-            self.grid.insert(top, self.blank_row());
+        let count = count.min(bottom - top + 1);
+        if count == 0 {
+            return;
         }
+        self.grid[top..=bottom].rotate_right(count);
+        Self::clear_rows(&mut self.grid[top..top + count], self.style);
     }
     fn index(&mut self) {
         if self.y == self.region.1 {
@@ -867,6 +877,47 @@ mod tests {
             .iter()
             .any(|(st, _)| st.bg == Some(Color::White)));
         assert_eq!(s.lines()[0].text(), "primary");
+    }
+    #[test]
+    fn scroll_flood_reuses_rows_and_preserves_region() {
+        let mut s = Screen::new(512, 128);
+        s.feed(b"header\x1b[128;1Hfooter\x1b[2;127r\x1b[44m");
+        let allocations = |screen: &Screen| {
+            let mut pointers: Vec<_> = screen.grid.iter().map(|r| r.as_ptr()).collect();
+            pointers.sort_unstable();
+            pointers
+        };
+        let before = allocations(&s);
+        for _ in 0..256 {
+            s.feed(b"\x1b[65535S\x1b[65535T");
+        }
+        assert_eq!(allocations(&s), before);
+        assert_eq!(Screen::line(&s.grid[0]).text(), "header");
+        assert_eq!(Screen::line(&s.grid[127]).text(), "footer");
+        assert!(s.history.is_empty());
+        assert!(s.grid[1..127].iter().flatten().all(|cell| {
+            cell.wide == 0 && cell.text.is_empty() && cell.style.bg == Some(Color::DarkBlue)
+        }));
+    }
+    #[test]
+    fn batched_scroll_preserves_history_order_and_style() {
+        let mut s = Screen::new(8, 4);
+        s.feed(b"one\ntwo\nthree\nfour\x1b[44m");
+        s.scroll_up(0, 3, 2, true);
+        assert_eq!(
+            s.history.iter().map(Line::text).collect::<Vec<_>>(),
+            ["one", "two"]
+        );
+        assert_eq!(Screen::line(&s.grid[0]).text(), "three");
+        assert_eq!(Screen::line(&s.grid[1]).text(), "four");
+        assert!(s.grid[2..]
+            .iter()
+            .flatten()
+            .all(|c| c.style.bg == Some(Color::DarkBlue)));
+        s.scroll_down(0, 3, 2);
+        assert_eq!(Screen::line(&s.grid[2]).text(), "three");
+        assert_eq!(Screen::line(&s.grid[3]).text(), "four");
+        assert_eq!(s.history.len(), 2);
     }
     #[test]
     fn scroll_region_and_line_edits_preserve_fixed_rows() {
