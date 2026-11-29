@@ -57,7 +57,10 @@ fn pane_menu(snapshot: bool, preferences: bool) -> io::Result<Option<Event>> {
         actions.push(("Save pane preferences", KeyCode::Char('T'), plain));
     }
     actions.push(("Exit", KeyCode::Char('q'), plain));
-    let labels: Vec<_> = actions.iter().map(|(label, _, _)| label.to_string()).collect();
+    let labels: Vec<_> = actions
+        .iter()
+        .map(|(label, _, _)| label.to_string())
+        .collect();
     Ok(crate::choose_menu("Pane actions", &labels)?.map(|i| {
         let (_, code, modifiers) = actions[i];
         Event::Key(KeyEvent::new(code, modifiers))

@@ -146,6 +146,49 @@ impl Drop for Terminal {
 }
 
 const FILTER_CONTROLS: &str = "[Accept] [Cancel] [Keys] | Filter: type text | Up: Keys";
+const BROWSE_CONTROLS: &str = "[Menu] | Up at top: menu | F10 menu | Arrows navigate | q exit";
+
+fn browse_menu(writable: bool) -> io::Result<Option<Event>> {
+    let plain = KeyModifiers::NONE;
+    let mut actions = vec![
+        ("Open selected", KeyCode::Enter, plain),
+        ("Parent directory", KeyCode::Left, plain),
+        ("Back", KeyCode::Char('['), plain),
+        ("Forward", KeyCode::Char(']'), plain),
+        ("Toggle hidden entries", KeyCode::Char('h'), plain),
+        ("Change sort order", KeyCode::Char('s'), plain),
+        ("Filter by name", KeyCode::Char('/'), plain),
+        ("Filter entry type", KeyCode::F(7), plain),
+        ("Go to path", KeyCode::Char('g'), plain),
+        ("Places", KeyCode::F(4), plain),
+        ("Refresh", KeyCode::F(5), plain),
+        ("Properties", KeyCode::Char('i'), plain),
+        ("Help", KeyCode::F(1), plain),
+    ];
+    #[cfg(feature = "native-ops")]
+    actions.extend([
+        ("File preview", KeyCode::F(3), plain),
+        ("Hex preview", KeyCode::F(8), plain),
+        ("Companion tools", KeyCode::Char('p'), KeyModifiers::CONTROL),
+    ]);
+    if writable {
+        actions.extend([
+            ("File actions (review required)", KeyCode::F(6), plain),
+            ("Toggle selected mark", KeyCode::Char(' '), plain),
+            ("Mark all", KeyCode::Char('a'), plain),
+            ("Clear marks", KeyCode::Char('A'), plain),
+        ]);
+    }
+    actions.push(("Exit", KeyCode::Char('q'), plain));
+    let labels: Vec<_> = actions
+        .iter()
+        .map(|(label, _, _)| label.to_string())
+        .collect();
+    Ok(choose_menu("Browse actions", &labels)?.map(|i| {
+        let (_, code, modifiers) = actions[i];
+        Event::Key(KeyEvent::new(code, modifiers))
+    }))
+}
 
 fn draw(
     model: &mut Model,
@@ -153,7 +196,7 @@ fn draw(
     searching: bool,
     writable: bool,
     #[cfg(feature = "native-ops")] workspace: Option<&workspace::Workspace>,
-) -> io::Result<()> {
+) -> io::Result<(u16, u16)> {
     let (w, h) = terminal::size()?;
     let width = usize::from(w).saturating_sub(1);
     let mut out = io::stdout().lock();
@@ -173,7 +216,8 @@ fn draw(
         ResetColor
     )?;
     if h < 5 {
-        return out.flush();
+        out.flush()?;
+        return Ok((w, h));
     }
     let capacity = usize::from(h - 4);
     let (start, end) = model.viewport(capacity);
@@ -238,15 +282,14 @@ fn draw(
         Print(clip(
             if searching {
                 FILTER_CONTROLS
-            } else if writable {
-                "F1 help | Ctrl+P tools | F6 actions | Space mark | c copy | x cut | v paste | q exit"
             } else {
-                "F1 help | ↑↓ select | ← parent | → enter | / filter | q exit | Ctrl+P tools"
+                BROWSE_CONTROLS
             },
             width
         ))
     )?;
-    out.flush()
+    out.flush()?;
+    Ok((w, h))
 }
 
 fn page(title: &str, lines: &[String]) -> io::Result<()> {
@@ -446,6 +489,7 @@ fn actions_menu(w: &mut workspace::Workspace, model: &mut Model) -> io::Result<O
         ('M', "Move one file across devices (retain original)"),
         ('N', "Bulk rename marked items"),
         ('V', "Paste one item (keep both)"),
+        ('O', "Recover verified retained copy to new path"),
     ];
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.to_string()).collect();
     if let Some(i) = choose("Actions - writes require review", &labels)? {
@@ -545,7 +589,7 @@ fn browse_with_layout(
                 }
             }
         }
-        if let Some(ui) = &mut dashboard {
+        let browse_frame = if let Some(ui) = &mut dashboard {
             #[cfg(feature = "native-ops")]
             let clipboard = workspace.as_ref().map_or(0, |w| w.clipboard_count());
             #[cfg(not(feature = "native-ops"))]
@@ -571,16 +615,17 @@ fn browse_with_layout(
                     }
                 },
             )?;
+            None
         } else {
-            draw(
+            Some(draw(
                 &mut model,
                 &message,
                 searching,
                 writable,
                 #[cfg(feature = "native-ops")]
                 workspace.as_ref(),
-            )?;
-        }
+            )?)
+        };
         let next_event = loop {
             #[cfg(feature = "native-ops")]
             if dashboard.as_ref().is_some_and(|ui| ui.needs_poll())
@@ -622,6 +667,39 @@ fn browse_with_layout(
                 Err(error) => {
                     message = display_name(std::ffi::OsStr::new(&error.to_string()));
                     continue;
+                }
+            }
+        }
+        if let Some((w, h)) = browse_frame {
+            if matches!(event, Event::Mouse(_)) && terminal::size()? != (w, h) {
+                continue;
+            }
+            if !searching {
+                let open_menu = match &event {
+                    Event::Key(k) => {
+                        k.kind == KeyEventKind::Press
+                            && k.modifiers == KeyModifiers::NONE
+                            && (k.code == KeyCode::F(10)
+                                || (k.code == KeyCode::Up && model.selected == 0))
+                    }
+                    Event::Mouse(m) => {
+                        h >= 5
+                            && m.row == h - 1
+                            && dialog_controls::plain_click(m)
+                            && dialog_controls::hit(
+                                usize::from(w.saturating_sub(1)),
+                                m.column,
+                                BROWSE_CONTROLS,
+                                "[Menu]",
+                            )
+                    }
+                    _ => false,
+                };
+                if open_menu {
+                    let Some(action) = browse_menu(writable)? else {
+                        continue;
+                    };
+                    event = action;
                 }
             }
         }

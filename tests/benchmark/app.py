@@ -129,6 +129,12 @@ def main(binary):
             (b"\x1b[B\r", b"Terminal / Bash |"),
         ])
         session(binary, ["--browse", str(root)], root, b"Rust / read-only", [
+            (b"\x1b[A", b"Browse actions"),
+            (b"\x1b[B" * 6 + b"\r", b"[Keys]"),
+            (b"\x1b", b"[Menu]"),
+            (b"\x1b[<0;2;26M", b"Browse actions"),
+            (b"\x1b[<0;2;8M", b"[Keys]"),
+            (b"\x1b[<0;10;26M", b"[Menu]"),
             (b"/", b"[Keys]"),
             (b"\x1b[<0;20;26M", b"Mouse keyboard"),
             (b"\x1b[<0;2;5M", b"a_"),
