@@ -34,7 +34,15 @@ def session(binary, args, root, marker, steps, width=120):
                                    stdout=slave, stderr=slave, env=env)
         wait_output(master, process, marker)
         for keys, expected in steps:
-            os.write(master, keys)
+            if isinstance(keys, tuple):
+                import signal
+
+                height, width = keys
+                fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                            struct.pack("HHHH", height, width, 0, 0))
+                os.kill(process.pid, signal.SIGWINCH)
+            else:
+                os.write(master, keys)
             wait_output(master, process, expected)
         os.write(master, b"q")
         # Keep draining the PTY: a fast render can fill its output buffer
@@ -816,7 +824,52 @@ def f6_resize_parity(binary):
     print("TT_F6_RESIZE four hidden/clipped refusal, Right refusal and restored activation cases passed")
 
 
+def review_warning_resize_parity(binary):
+    """The irreversible warning stays complete above long paths; cancel safely."""
+    for cancel in (b"\x1b", b"\x1b[<0;13;26M"):
+        with tempfile.TemporaryDirectory(prefix="tt-review-warning-") as tmp:
+            root = Path(tmp)
+            work, journal = root / "work", root / "journal"
+            work.mkdir(mode=0o700)
+            journal.mkdir(mode=0o700)
+            data = work / ".data"
+            data.mkdir(mode=0o700)
+            trash = data / "Trash"
+            files, info = trash / "files", trash / "info"
+            for directory in (trash, files, info):
+                directory.mkdir(mode=0o700)
+            name = "long-reviewed-" + "x" * 100
+            item = files / name
+            metadata = info / (name + ".trashinfo")
+            payload = b"must remain intact"
+            metadata_bytes = f"[Trash Info]\nPath={work / name}\n".encode()
+            item.write_bytes(payload)
+            metadata.write_bytes(metadata_bytes)
+            metadata.chmod(0o600)
+            sentinel = root / "untouched"
+            sentinel.write_bytes(b"outside workspace")
+            session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                    root, b"Clipboard: 0 files", [
+                        (b"\x0c", b"Location:"),
+                        (b"/.data/Trash/files\r", b" > files"),
+                        (b"D", b"PERMANENT DELETE - cannot undo"),
+                        ((7, 24), b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
+                        (b"\x1b[6~", b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
+                        ((26, 120), b"PERMANENT DELETE - cannot undo"),
+                        (cancel, b"Cancelled"),
+                    ])
+            assert item.read_bytes() == payload
+            assert metadata.read_bytes() == metadata_bytes
+            assert sentinel.read_bytes() == b"outside workspace"
+            assert set(files.iterdir()) == {item}
+            assert set(info.iterdir()) == {metadata}
+            assert not list(journal.glob("*.pending.json"))
+            assert not list(journal.glob("*.done.json"))
+    print("TT_REVIEW_WARNING_RESIZE two pinned warning and cancellation cases passed")
+
+
 def main(binary):
+    review_warning_resize_parity(binary)
     palette_resize_parity(binary)
     menu_resize_parity(binary)
     f6_resize_parity(binary)
