@@ -56,6 +56,19 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     }
     lines
 }
+// Keep the full operation warning pinned above the scrollable paths.
+fn review_layout(title: &str, w: u16, h: u16) -> io::Result<(Vec<String>, usize)> {
+    if w < 24 || h < 6 {
+        return Err(error("terminal too small for full review"));
+    }
+    let header = wrap(title, usize::from(w - 1));
+    let cap = usize::from(h).saturating_sub(header.len() + 2);
+    if cap < 3 {
+        return Err(error("terminal too small for full review warning"));
+    }
+    Ok((header, cap))
+}
+
 fn confirm(title: &str, paths: &[&Path], word: &str) -> io::Result<bool> {
     confirm_review(title, paths, word, false)
 }
@@ -64,26 +77,21 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
     let mut top = 0usize;
     loop {
         let (w, h) = terminal::size()?;
-        if w < 24 || h < 6 {
-            return Err(error("terminal too small for full review"));
-        }
+        let (header, cap) = review_layout(title, w, h)?;
         let width = usize::from(w - 1);
         let lines: Vec<_> = paths
             .iter()
             .flat_map(|p| wrap(&path_text(p), width))
             .collect();
-        let cap = usize::from(h - 3);
         let end = lines.len().saturating_sub(cap);
         top = top.min(end);
         let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, 0),
-            Clear(ClearType::All),
-            Print(super::clip(title, width))
-        )?;
+        queue!(out, MoveTo(0, 0), Clear(ClearType::All))?;
+        for (i, line) in header.iter().enumerate() {
+            queue!(out, MoveTo(0, i as u16), Print(line))?;
+        }
         for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
-            queue!(out, MoveTo(0, (i + 1) as u16), Print(line))?;
+            queue!(out, MoveTo(0, (i + header.len()) as u16), Print(line))?;
         }
         let footer = if top == end {
             "[Confirm] [Cancel] [Up]"
@@ -1071,5 +1079,23 @@ impl Workspace {
             .map_err(|e| io::Error::other(format!("operation completed; refresh failed: {e}")))?;
         self.observe(model);
         Ok(msg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_warning_is_complete_and_pinned() {
+        let title = "PERMANENT DELETE 10 items - cannot undo; may partially complete";
+        let (header, cap) = review_layout(title, 24, 10).unwrap();
+        assert_eq!(header.concat(), title);
+        assert_eq!(header.len() + cap + 2, 10);
+        assert!(header.len() > 1);
+        assert!(review_layout(title, 24, 6).is_err());
+        let (header, cap) = review_layout(title, 120, 26).unwrap();
+        assert_eq!(header, vec![title.to_owned()]);
+        assert_eq!(cap, 23);
     }
 }
