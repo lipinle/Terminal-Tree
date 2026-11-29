@@ -599,7 +599,78 @@ def visual_cases(binary, root, blocked=False):
     print("TT_VISUAL_UI_ISOLATED")
 
 
+def palette_resize_parity(binary):
+    """Hidden and clipped actions must not execute; restore geometry to run."""
+    import signal
+
+    routes = (b"\r", b"\x1b[C", b"\x1b[<0;2;3M")
+    for height, width in ((3, 120), (26, 18)):
+        for action in routes:
+            with tempfile.TemporaryDirectory(prefix="tt-palette-resize-") as tmp:
+                root = Path(tmp)
+                sentinel = root / "file"
+                sentinel.write_bytes(b"unchanged")
+                master, slave = pty.openpty()
+                process = None
+                try:
+                    def resize(h, w):
+                        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                                    struct.pack("HHHH", h, w, 0, 0))
+                        if process is not None:
+                            os.kill(process.pid, signal.SIGWINCH)
+
+                    def step(keys, marker):
+                        os.write(master, keys)
+                        wait_output(master, process, marker)
+
+                    def drain():
+                        end = time.monotonic() + 0.2
+                        while time.monotonic() < end:
+                            if select.select([master], [], [], 0.02)[0]:
+                                os.read(master, 65536)
+
+                    resize(26, 120)
+                    before = termios.tcgetattr(slave)
+                    env = dict(os.environ, TERM="xterm-256color", HOME=str(root),
+                               XDG_CONFIG_HOME=str(root / ".config"),
+                               TT_APP_CONFIG_DIR=str(root / ".config" / "terminal-tree"))
+                    process = subprocess.Popen([binary, "--app", str(root)], cwd=root,
+                                               stdin=slave, stdout=slave, stderr=slave,
+                                               env=env)
+                    wait_output(master, process, b"Tree View")
+                    step(b"\x0b", b"Command Palette")
+                    step(b"grid", b"Search: grid | 1 actions")
+                    drain()
+                    resize(height, width)
+                    wait_output(master, process, b"Command Palette")
+                    drain()
+                    step(action, b"Command Palette")
+                    drain()
+                    # Escape/cancel was not necessary: the same filtered
+                    # palette is still active after the terminal grows.
+                    resize(26, 120)
+                    wait_output(master, process, b"Search: grid | 1 actions")
+                    drain()
+                    step(action, b"Grid View")
+                    os.write(master, b"q")
+                    deadline = time.monotonic() + 8
+                    while process.poll() is None and time.monotonic() < deadline:
+                        if select.select([master], [], [], 0.1)[0]:
+                            os.read(master, 65536)
+                    assert process.poll() == 0
+                    assert termios.tcgetattr(slave) == before
+                    assert sentinel.read_bytes() == b"unchanged"
+                finally:
+                    if process is not None and process.poll() is None:
+                        process.kill()
+                        process.wait()
+                    os.close(master)
+                    os.close(slave)
+    print("TT_PALETTE_RESIZE six hidden/clipped refusal and restored activation cases passed")
+
+
 def main(binary):
+    palette_resize_parity(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
