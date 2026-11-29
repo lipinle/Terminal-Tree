@@ -83,6 +83,21 @@ impl State {
         }
         Ok(())
     }
+    fn draw_menu_focus(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
+        if self.menu_focused {
+            queue!(
+                out,
+                MoveTo(0, 0),
+                SetBackgroundColor(self.prefs.accent),
+                SetForegroundColor(self.prefs.background),
+                Print(crate::clip("TT Menu [F10]", usize::from(width))),
+                SetForegroundColor(self.prefs.foreground),
+                SetBackgroundColor(self.prefs.background)
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn controls(&self, searching: bool, writable: bool) -> &'static str {
         if searching {
             return "Filter: type text | [Accept] [Cancel] | Enter/Esc";
@@ -90,20 +105,23 @@ impl State {
         if self.location.is_some() {
             return "Location: type path | [Go] [Cancel] | Enter/Esc";
         }
+        if self.menu_focused {
+            return "MENU ACTIVE | Right/Enter open | Down/Left return to files";
+        }
         #[cfg(feature = "native-ops")]
         if self.terminal_panel.focused && self.prefs.terminal_visible {
             return "TERMINAL ACTIVE | Alt+T Files | Alt+H Hide | Alt+S Shell";
         }
         if self.dual {
             if writable {
-                "FILES ACTIVE | 0 Reset | F8 Single | Tab Switch | F10 Menu"
+                "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
             } else {
-                "FILES ACTIVE | 0 Reset | F8 Single | Tab Switch | q Exit"
+                "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
             }
         } else if writable {
-            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | F10 Menu | F1 Help"
+            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | Up at top: Menu"
         } else {
-            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | F10 Menu | q Exit"
+            "FILES ACTIVE | 1 Grid 2 List 3 Tree 0 Reset | Up at top: Menu"
         }
     }
 
@@ -182,6 +200,7 @@ impl State {
         #[cfg(feature = "native-ops")]
         self.terminal_button(&mut out, width)?;
         draw_reset_button(&mut out, width, &self.prefs)?;
+        self.draw_menu_focus(&mut out, width)?;
         if h < 8 {
             queue!(out, ResetColor)?;
             return self
@@ -380,6 +399,7 @@ impl State {
         #[cfg(feature = "native-ops")]
         self.terminal_button(&mut out, l.width)?;
         draw_reset_button(&mut out, l.width, &self.prefs)?;
+        self.draw_menu_focus(&mut out, l.width)?;
         if h < 8 {
             #[cfg(feature = "native-ops")]
             {

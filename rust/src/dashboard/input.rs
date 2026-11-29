@@ -14,7 +14,49 @@ use crossterm::{
 use std::io;
 use terminal_tree::{display_name, Model};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuNavigation {
+    Pass,
+    Consumed,
+    Open,
+}
+
 impl State {
+    fn menu_navigation(&mut self, key: KeyEvent, at_top: bool) -> MenuNavigation {
+        if key.kind == KeyEventKind::Release {
+            return MenuNavigation::Pass;
+        }
+        if self.menu_focused {
+            if key.modifiers == KeyModifiers::NONE {
+                match key.code {
+                    KeyCode::Right | KeyCode::Enter if key.kind == KeyEventKind::Press => {
+                        self.menu_focused = false;
+                        return MenuNavigation::Open;
+                    }
+                    KeyCode::Left | KeyCode::Down | KeyCode::Esc => {
+                        self.menu_focused = false;
+                        return MenuNavigation::Consumed;
+                    }
+                    KeyCode::Up | KeyCode::Right | KeyCode::Enter => {
+                        return MenuNavigation::Consumed;
+                    }
+                    _ => (),
+                }
+            }
+            self.menu_focused = false;
+            return MenuNavigation::Pass;
+        }
+        if at_top
+            && key.kind == KeyEventKind::Press
+            && key.modifiers == KeyModifiers::NONE
+            && key.code == KeyCode::Up
+        {
+            self.menu_focused = true;
+            return MenuNavigation::Consumed;
+        }
+        MenuNavigation::Pass
+    }
+
     /// Handle shell-only interactions; translate file-list coordinates back to
     /// the existing navigator so the original review and write engine is used.
     pub fn input(
@@ -110,7 +152,13 @@ impl State {
             }
         }
         if searching {
+            self.menu_focused = false;
             return Ok(Some(event));
+        }
+        if let Event::Mouse(mouse) = &event {
+            if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                self.menu_focused = false;
+            }
         }
         if let Event::Mouse(mouse) = &event {
             if mouse.row == 0
@@ -130,6 +178,25 @@ impl State {
             return Ok(None);
         }
         if let Event::Key(key) = &event {
+            let columns = if self.view == View::Grid && !self.dual {
+                Cells::new(l.end() - l.first(), l.capacity(), self.view, self.zoom).columns
+            } else {
+                1
+            };
+            let at_top = !self.side_focus
+                && self.expanded_tree.is_none()
+                && model.selected < columns;
+            match self.menu_navigation(*key, at_top) {
+                MenuNavigation::Pass => (),
+                MenuNavigation::Consumed => return Ok(None),
+                MenuNavigation::Open => {
+                    self.side_focus = false;
+                    let Some(selected) = self.menu(None, writable)? else {
+                        return Ok(None);
+                    };
+                    return self.input(selected, model, false, writable);
+                }
+            }
             if self.handle_view_shortcut(*key) {
                 return Ok(None);
             }
@@ -1064,6 +1131,27 @@ impl State {
 mod tests {
     use super::*;
     use crate::dashboard::tests::Fixture;
+
+    #[test]
+    fn arrow_menu_focus_does_not_open_on_repeat_or_trap_navigation() {
+        let mut state = State::new(None);
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let repeat = KeyEvent::new_with_kind(
+            KeyCode::Up,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        );
+        assert_eq!(state.menu_navigation(repeat, true), MenuNavigation::Pass);
+        assert_eq!(state.menu_navigation(key(KeyCode::Up), false), MenuNavigation::Pass);
+        assert_eq!(state.menu_navigation(key(KeyCode::Up), true), MenuNavigation::Consumed);
+        assert!(state.menu_focused);
+        assert_eq!(state.menu_navigation(repeat, true), MenuNavigation::Consumed);
+        assert_eq!(state.menu_navigation(key(KeyCode::Down), true), MenuNavigation::Consumed);
+        assert!(!state.menu_focused);
+        assert_eq!(state.menu_navigation(key(KeyCode::Up), true), MenuNavigation::Consumed);
+        assert_eq!(state.menu_navigation(key(KeyCode::Right), true), MenuNavigation::Open);
+        assert!(!state.menu_focused);
+    }
 
     #[test]
     fn terminal_compatible_view_keys_and_reset() {

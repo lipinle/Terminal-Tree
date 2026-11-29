@@ -67,7 +67,7 @@ impl State {
                 ("Icon style (F11)", KeyCode::F(11), plain),
             ],
             3 => vec![
-                ("Parent", KeyCode::Left, plain),
+                ("Parent (Backspace)", KeyCode::Backspace, plain),
                 ("Back", KeyCode::Char('['), plain),
                 ("Forward", KeyCode::Char(']'), plain),
                 ("Locations (m)", KeyCode::Char('m'), plain),

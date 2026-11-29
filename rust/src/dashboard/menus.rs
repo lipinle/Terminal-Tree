@@ -24,7 +24,7 @@ impl State {
         }
         let labels = MENUS.map(|(name, _)| name.to_owned());
         loop {
-            let Some(category) = crate::choose("Menu", &labels)? else {
+            let Some(category) = crate::choose_menu("Menu", &labels)? else {
                 return Ok(None);
             };
             if let Some(event) = self.category_menu(category, writable)? {
@@ -44,7 +44,7 @@ impl State {
             .iter()
             .map(|(label, _, _)| label.to_string())
             .collect();
-        Ok(crate::choose(MENUS[category].0, &labels)?.map(|i| {
+        Ok(crate::choose_menu(MENUS[category].0, &labels)?.map(|i| {
             let (_, key, modifiers) = commands[i];
             Event::Key(KeyEvent::new(key, modifiers))
         }))
@@ -67,7 +67,7 @@ impl State {
             ]);
         }
         let labels: Vec<_> = actions.iter().map(|(label, _)| label.to_string()).collect();
-        Ok(crate::choose("File context menu", &labels)?
+        Ok(crate::choose_menu("File context menu", &labels)?
             .map(|i| Event::Key(KeyEvent::new(actions[i].1, KeyModifiers::NONE))))
     }
 }

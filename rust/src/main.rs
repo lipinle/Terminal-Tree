@@ -314,7 +314,23 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
     }
 }
 fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
-    const FOOTER: &str = "[Back] [Up] [Down] | Up/Down | Enter select | Esc/Left back";
+    choose_with_navigation(title, lines, false)
+}
+
+fn choose_menu(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
+    choose_with_navigation(title, lines, true)
+}
+
+fn choose_with_navigation(
+    title: &str,
+    lines: &[String],
+    arrow_select: bool,
+) -> io::Result<Option<usize>> {
+    let footer = if arrow_select {
+        "[Back] [Up] [Down] | Up/Down | Enter/Right select | Esc/Left back"
+    } else {
+        "[Back] [Up] [Down] | Up/Down | Enter select | Esc/Left back"
+    };
     if lines.is_empty() {
         return Ok(None);
     }
@@ -344,7 +360,7 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                 }
                 queue!(out, Print(clip(line, width)), ResetColor)?;
             }
-            queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
+            queue!(out, MoveTo(0, h - 1), Print(clip(footer, width)))?;
         }
         out.flush()?;
         drop(out);
@@ -354,12 +370,12 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                 MouseEventKind::ScrollUp => selected = selected.saturating_sub(1),
                 MouseEventKind::ScrollDown => selected = (selected + 1).min(lines.len() - 1),
                 MouseEventKind::Down(MouseButton::Left) if h >= 3 && mouse.row == h - 1 => {
-                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
+                    if dialog_controls::hit(width, mouse.column, footer, "[Back]") {
                         return Ok(None);
                     }
-                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
+                    if dialog_controls::hit(width, mouse.column, footer, "[Up]") {
                         selected = selected.saturating_sub(cap);
-                    } else if dialog_controls::hit(width, mouse.column, FOOTER, "[Down]") {
+                    } else if dialog_controls::hit(width, mouse.column, footer, "[Down]") {
                         selected = (selected + cap).min(lines.len() - 1);
                     }
                 }
@@ -385,6 +401,9 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
             }
             match k.code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
+                KeyCode::Right if arrow_select && k.kind == KeyEventKind::Press => {
+                    return Ok(Some(selected))
+                }
                 KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(selected)),
                 KeyCode::Up => selected = selected.saturating_sub(1),
                 KeyCode::Down => selected = (selected + 1).min(lines.len() - 1),
