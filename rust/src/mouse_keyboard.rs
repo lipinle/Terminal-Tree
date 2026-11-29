@@ -135,7 +135,10 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
                 let padding = " ".repeat(CELL.saturating_sub(name.width()));
                 queue!(
                     out,
-                    MoveTo(((index % columns) * CELL) as u16, (3 + index / columns) as u16),
+                    MoveTo(
+                        ((index % columns) * CELL) as u16,
+                        (3 + index / columns) as u16
+                    ),
                     SetBackgroundColor(Color::DarkGrey),
                     Print(name),
                     Print(padding),
@@ -233,9 +236,9 @@ mod tests {
     fn keyboards_cover_latin_thai_punctuation_and_valid_scalars() {
         let contains = |mode, c| {
             let keys = buttons(mode);
-            keys.iter().any(|(_, action)| {
-                matches!(action, Action::Key(KeyCode::Char(value)) if *value == c)
-            })
+            keys.iter().any(
+                |(_, action)| matches!(action, Action::Key(KeyCode::Char(value)) if *value == c),
+            )
         };
         assert!(contains(Mode::Lower, 'a'));
         assert!(contains(Mode::Upper, 'Z'));
