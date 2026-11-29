@@ -188,6 +188,16 @@ def main(binary):
             (b"\x1b[<0;30;5M\x1b[<0;30;5m\x1b[<0;30;5M",
              b"double-click-marker.txt"),
         ])
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"\x1b[C", b"Expanded tree:"),
+            (b"\x1b[<0;30;5M\x1b[<0;30;5m\x1b[<0;30;5M",
+             b" > child"),
+        ])
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"\x0f", b"Focus panel"),
+            (b"\x1b[B\x1b[B\r", b"PREVIEW ACTIVE"),
+            (b"\x1b[D", b"FILES ACTIVE"),
+        ])
         work, journal = root / "work", root / "journal"
         work.mkdir(mode=0o700)
         journal.mkdir(mode=0o700)

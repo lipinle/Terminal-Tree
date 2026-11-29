@@ -35,11 +35,20 @@ impl State {
             self.last_file_click = None;
             return false;
         };
+        self.path_double_click(mouse, &entry.path, &model.directory)
+    }
+
+    pub(super) fn path_double_click(
+        &mut self,
+        mouse: MouseEvent,
+        path: &std::path::Path,
+        directory: &std::path::Path,
+    ) -> bool {
         let now = std::time::Instant::now();
         let previous = self.last_file_click.take();
         if previous.is_some_and(|click| {
-            click.path == entry.path
-                && click.directory == model.directory
+            click.path == path
+                && click.directory == directory
                 && click.column == mouse.column
                 && click.row == mouse.row
                 && now.duration_since(click.at) <= std::time::Duration::from_millis(400)
@@ -47,8 +56,8 @@ impl State {
             return true;
         }
         self.last_file_click = Some(FileClick {
-            path: entry.path.clone(),
-            directory: model.directory.clone(),
+            path: path.to_path_buf(),
+            directory: directory.to_path_buf(),
             column: mouse.column,
             row: mouse.row,
             at: now,
@@ -203,6 +212,7 @@ impl State {
         if let Event::Mouse(mouse) = &event {
             if matches!(mouse.kind, MouseEventKind::Down(_)) {
                 self.menu_focused = false;
+                self.preview_focused = false;
             }
         }
         if let Event::Mouse(mouse) = &event {
@@ -222,7 +232,20 @@ impl State {
         if self.handle_location_input(&event, model, l)? {
             return Ok(None);
         }
+        if self.dual || l.preview == 0 {
+            self.preview_focused = false;
+        }
         if let Event::Key(key) = &event {
+            if key.kind == KeyEventKind::Press
+                && key.modifiers == KeyModifiers::CONTROL
+                && key.code == KeyCode::Char('o')
+            {
+                self.choose_panel(model, l)?;
+                return Ok(None);
+            }
+            if self.preview_focused && self.preview_keys(*key, l) {
+                return Ok(None);
+            }
             let columns = if self.view == View::Grid && !self.dual {
                 Cells::new(l.end() - l.first(), l.capacity(), self.view, self.zoom).columns
             } else {
@@ -544,6 +567,10 @@ impl State {
             if let Event::Mouse(mouse) = &event {
                 if mouse.column > l.end() && mouse.column < l.width && preview_hit_row(h, mouse.row)
                 {
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                        self.preview_focused = true;
+                        self.side_focus = false;
+                    }
                     if mouse.row == 3
                         && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                         && mouse.modifiers == KeyModifiers::NONE
@@ -604,6 +631,78 @@ impl State {
             Event::Key(key) => self.handle_key_input(key, model, l, writable),
             other => Ok(Some(other)),
         }
+    }
+
+    fn choose_panel(&mut self, model: &mut Model, l: Layout) -> io::Result<()> {
+        let mut labels = vec!["Files".to_owned()];
+        if self.dual {
+            labels.push("Other file pane".into());
+        } else {
+            if l.sidebar > 0 {
+                labels.push("Places / sidebar".into());
+            }
+            if l.preview > 0 {
+                labels.push("Preview".into());
+            }
+        }
+        let Some(index) = crate::choose_menu("Focus panel", &labels)? else {
+            return Ok(());
+        };
+        self.menu_focused = false;
+        self.side_focus = false;
+        self.preview_focused = false;
+        self.expanded_tree = None;
+        self.last_file_click = None;
+        match labels[index].as_str() {
+            "Places / sidebar" => self.side_focus = true,
+            "Preview" => self.preview_focused = true,
+            "Other file pane" => self.switch_pane(model)?,
+            _ => (),
+        }
+        Ok(())
+    }
+
+    fn preview_keys(&mut self, key: KeyEvent, l: Layout) -> bool {
+        if key.modifiers != KeyModifiers::NONE || key.kind == KeyEventKind::Release {
+            return false;
+        }
+        let max = self.preview_lines.len().saturating_sub(l.capacity());
+        match key.code {
+            KeyCode::Left | KeyCode::Esc => self.preview_focused = false,
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
+                let forward = matches!(key.code, KeyCode::Down | KeyCode::PageDown);
+                #[cfg(feature = "native-ops")]
+                if let Some(frame) = &self.visual_frame {
+                    let page = if forward {
+                        self.visual_page.saturating_add(1).min(frame.pages)
+                    } else {
+                        self.visual_page.saturating_sub(1).max(1)
+                    };
+                    if page != self.visual_page {
+                        self.visual_page = page;
+                        self.preview_lines.clear();
+                    }
+                    return true;
+                }
+                let step = if matches!(key.code, KeyCode::PageUp | KeyCode::PageDown) {
+                    l.capacity()
+                } else {
+                    1
+                };
+                self.preview_scroll = if forward {
+                    self.preview_scroll.saturating_add(step).min(max)
+                } else {
+                    self.preview_scroll.saturating_sub(step)
+                };
+            }
+            KeyCode::Home => self.preview_scroll = 0,
+            KeyCode::End => self.preview_scroll = max,
+            _ => {
+                self.preview_focused = false;
+                return false;
+            }
+        }
+        true
     }
 
     fn handle_view_shortcut(&mut self, key: KeyEvent) -> bool {
@@ -1116,7 +1215,14 @@ impl State {
         }
         if self.side_focus {
             match code {
-                KeyCode::Up => self.move_side(false),
+                KeyCode::Up => {
+                    let before = self.side_cursor;
+                    self.move_side(false);
+                    if self.side_cursor == before && key.kind == KeyEventKind::Press {
+                        self.side_focus = false;
+                        self.menu_focused = true;
+                    }
+                }
                 KeyCode::Down => self.move_side(true),
                 KeyCode::Enter | KeyCode::Right => self.open_side(model)?,
                 KeyCode::Esc | KeyCode::Left => self.side_focus = false,
@@ -1307,6 +1413,21 @@ mod tests {
         assert!(state.location.is_none());
         assert!(!state.handle_location_input(&key, &mut model, l).unwrap());
         assert_eq!(model.directory, f.0);
+    }
+
+    #[test]
+    fn preview_focus_scrolls_without_changing_file_selection() {
+        let mut state = State::new(None);
+        let l = Layout::new(120, 26, true);
+        state.preview_focused = true;
+        state.preview_lines = vec!["line".into(); 50];
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        assert!(state.preview_keys(key(KeyCode::Down), l));
+        assert_eq!(state.preview_scroll, 1);
+        assert!(state.preview_keys(key(KeyCode::End), l));
+        assert_eq!(state.preview_scroll, 50 - l.capacity());
+        assert!(state.preview_keys(key(KeyCode::Left), l));
+        assert!(!state.preview_focused);
     }
 
     #[test]

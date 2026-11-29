@@ -72,6 +72,11 @@ impl State {
                 ("Forward", KeyCode::Char(']'), plain),
                 ("Locations (m)", KeyCode::Char('m'), plain),
                 ("Switch pane / sidebar (Tab)", KeyCode::Tab, plain),
+                (
+                    "Focus panel (Ctrl+O)",
+                    KeyCode::Char('o'),
+                    KeyModifiers::CONTROL,
+                ),
                 ("Bookmark current directory", KeyCode::Char('b'), plain),
                 ("Bookmarks", KeyCode::Char('B'), plain),
             ],

@@ -112,6 +112,12 @@ impl State {
         if self.terminal_panel.focused && self.prefs.terminal_visible {
             return "TERMINAL ACTIVE | Alt+T Files | Alt+H Hide | Alt+S Shell";
         }
+        if self.preview_focused {
+            return "PREVIEW ACTIVE | Up/Down scroll | Left/Esc files | Ctrl+O focus";
+        }
+        if self.side_focus {
+            return "PLACES ACTIVE | Up/Down select | Right/Enter open | Left files";
+        }
         if self.dual {
             "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
         } else {
@@ -373,6 +379,9 @@ impl State {
         let l = self.layout(w, h);
         if l.sidebar == 0 {
             self.side_focus = false;
+        }
+        if l.preview == 0 {
+            self.preview_focused = false;
         }
         let mut out = Vec::new();
         queue!(

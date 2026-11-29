@@ -9,6 +9,7 @@ use terminal_tree::{tree::TreeModel, KindFilter, Model};
 impl State {
     pub(super) fn choose_view(&mut self, view: View) {
         self.menu_focused = false;
+        self.preview_focused = false;
         self.last_file_click = None;
         self.view = view;
         self.dual = false;
@@ -142,7 +143,9 @@ impl State {
                 match mouse.kind {
                     MouseEventKind::ScrollUp => tree.shift(-1),
                     MouseEventKind::ScrollDown => tree.shift(1),
-                    MouseEventKind::Down(MouseButton::Left) => {
+                    MouseEventKind::Down(MouseButton::Left)
+                        if mouse.modifiers == KeyModifiers::NONE =>
+                    {
                         let (start, end) = tree.viewport(cells.capacity());
                         if let Some(offset) =
                             cells.hit(mouse.column - l.first(), usize::from(mouse.row - 4))
@@ -151,10 +154,16 @@ impl State {
                             if index < end {
                                 tree.select(index);
                                 if mouse.column < l.first() + 4 {
+                                    self.last_file_click = None;
                                     if tree.rows()[index].expanded {
                                         tree.collapse_or_parent();
                                     } else {
                                         tree.expand()?;
+                                    }
+                                } else {
+                                    let path = tree.rows()[index].entry.path.clone();
+                                    if self.path_double_click(*mouse, &path, &model.directory) {
+                                        self.open_expanded(model)?;
                                     }
                                 }
                             }
@@ -179,6 +188,7 @@ impl State {
             self.other = Some(other);
         }
         self.expanded_tree = None;
+        self.preview_focused = false;
         self.dual = !self.dual;
         self.side_focus = false;
         self.preview_key = None;
