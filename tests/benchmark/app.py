@@ -360,7 +360,8 @@ def trash_restore_purge_parity(binary):
                         published = next(files.iterdir())
                         assert published.read_bytes() == payload
                         assert (info / (published.name + ".trashinfo")).is_file()
-                        assert len(records) == 1 and records[0]["operation"] == "trash"
+                        assert len(records) == 1 and records[0]["operation"] == "native-trash", records
+                        assert records[0]["stage"] == str(info / (published.name + ".trashinfo"))
                         assert records[0]["source"] == str(source)
                         assert records[0]["destination"] == str(published)
                     elif operation == "restore":
@@ -369,10 +370,13 @@ def trash_restore_purge_parity(binary):
                         assert sorted(r["operation"] for r in records) == ["move", "restore"]
                         assert all(r["source"] == str(item) and r["destination"] == str(source)
                                    for r in records)
+                        assert next(r for r in records if r["operation"] == "restore")["stage"] == str(metadata)
                     else:
                         assert not source.exists()
                         assert not list(files.iterdir()) and not list(info.iterdir())
-                        assert len(records) == 1 and records[0]["operation"] == "purge"
+                        assert len(records) == 1 and records[0]["operation"] == "permanent-delete", records
+                        assert records[0]["destination"] is None
+                        assert records[0]["stage"] == str(metadata)
                         assert records[0]["source"] == str(item)
                     assert set(work.iterdir()) == ({data, source} if source.exists() else {data})
                     assert sentinel.read_bytes() == b"outside workspace"
@@ -380,11 +384,81 @@ def trash_restore_purge_parity(binary):
     print("TT_TRASH_PARITY 27 approval/cancel/wrong-word checks across three input routes passed")
 
 
+def review_finish(route, cancel, final, word=None):
+    if cancel:
+        return [(b"\x1b[<0;13;26M" if route == "mouse" else b"\x1b", b"Cancelled")]
+    approve = b"\x1b[<0;2;26M" if route == "mouse" else b"\r"
+    if word is None:
+        return [(approve, final)]
+    return [(approve, f"Type {word}:".encode())] + confirmation_text(route, word, word, final)
+
+
+def transfer_and_undo_parity(binary):
+    """Check ordinary cross-directory transfer and undo, not only Keep Both."""
+    for route in ("shortcut", "mouse", "arrow"):
+        for operation in ("copy", "move", "undo"):
+            for cancel in (False, True):
+                with tempfile.TemporaryDirectory(prefix="tt-move-parity-") as tmp:
+                    root = Path(tmp)
+                    work, journal = root / "work", root / "journal"
+                    work.mkdir(mode=0o700)
+                    journal.mkdir(mode=0o700)
+                    data, folder = work / ".data", work / ".target"
+                    data.mkdir(mode=0o700)
+                    folder.mkdir(mode=0o700)
+                    source, target = work / "source", folder / "source"
+                    payload = b"original payload"
+                    source.write_bytes(payload)
+                    sentinel = root / "untouched"
+                    sentinel.write_bytes(b"outside workspace")
+                    is_copy = operation == "copy"
+                    steps = edit_entry(route, b"\x03" if is_copy else b"\x18",
+                                       0 if is_copy else 1, b"Clipboard: 1 files")
+                    # Shared positioning only: keep the first visible row selected
+                    # in both directories so arrow menu entry is deterministic.
+                    steps += [(b"\x0c", b"Location:"),
+                              (b"/.target\r", b" > .target")]
+                    steps += edit_entry(route, b"\x16", 2,
+                                        b"Copy item" if is_copy else b"Move item")
+                    steps += review_finish(route, cancel and operation != "undo",
+                                           b"Transfer completed", None if is_copy else "yes")
+                    if operation == "undo":
+                        steps += edit_entry(route, b"u", 8, b"Undo move")
+                        steps += review_finish(route, cancel, b"Undone", "yes")
+                    session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                            root, b"Clipboard: 0 files", steps)
+                    expect_source = is_copy or (operation == "move" and cancel) or (
+                        operation == "undo" and not cancel)
+                    expect_target = (operation != "undo" and not cancel) or (
+                        operation == "undo" and cancel)
+                    assert source.exists() == expect_source
+                    assert target.exists() == expect_target
+                    if expect_source:
+                        assert source.read_bytes() == payload
+                    if expect_target:
+                        assert target.read_bytes() == payload
+                    assert set(work.iterdir()) == ({data, folder, source} if expect_source
+                                                   else {data, folder})
+                    assert set(folder.iterdir()) == ({target} if expect_target else set())
+                    records = [json.loads(p.read_text()) for p in journal.glob("*.done.json")]
+                    observed = {(r["operation"], r["source"], r["destination"]) for r in records}
+                    expected = set()
+                    if not cancel or operation == "undo":
+                        expected.add(("copy" if is_copy else "move", str(source), str(target)))
+                    if operation == "undo" and not cancel:
+                        expected.add(("move", str(target), str(source)))
+                    assert observed == expected and len(records) == len(expected)
+                    assert sentinel.read_bytes() == b"outside workspace"
+                    assert not list(journal.glob("*.pending.json"))
+    print("TT_TRANSFER_UNDO_PARITY 18 approval/cancel checks across three input routes passed")
+
+
 def main(binary):
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
     rename_and_keep_both_parity(binary)
     trash_restore_purge_parity(binary)
+    transfer_and_undo_parity(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")
