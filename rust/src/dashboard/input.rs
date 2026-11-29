@@ -252,6 +252,15 @@ impl State {
         if let Event::Mouse(mouse) = &event {
             if self.location.is_none()
                 && mouse.row == 0
+                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse.modifiers == KeyModifiers::NONE
+                && super::view::terminal_tab_hit(l.width, mouse.column)
+            {
+                crate::platform::open_terminal_tab(&model.directory)?;
+                return Ok(None);
+            }
+            if self.location.is_none()
+                && mouse.row == 0
                 && l.width >= 83
                 && (78..83).contains(&mouse.column)
                 && mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -460,6 +469,11 @@ impl State {
                         }
                         crate::visual_ui::show(&path)?;
                     }
+                    return Ok(None);
+                }
+                #[cfg(feature = "native-ops")]
+                if k.code == KeyCode::Char('t') && k.modifiers == KeyModifiers::ALT {
+                    crate::platform::open_terminal_tab(&model.directory)?;
                     return Ok(None);
                 }
                 #[cfg(feature = "native-ops")]
@@ -1519,7 +1533,7 @@ mod tests {
         };
         assert_eq!(
             state
-                .handle_mouse_input(click, &mut model, 26, l, true)
+                .handle_mouse_input(click, &mut model, l, true)
                 .unwrap(),
             None
         );
@@ -1528,14 +1542,14 @@ mod tests {
         click.row = 5;
         assert_eq!(
             state
-                .handle_mouse_input(click, &mut model, 26, l, false)
+                .handle_mouse_input(click, &mut model, l, false)
                 .unwrap(),
             None
         );
         assert_eq!(model.selected, 1);
         assert_eq!(
             state
-                .handle_mouse_input(click, &mut model, 26, l, true)
+                .handle_mouse_input(click, &mut model, l, true)
                 .unwrap(),
             Some(Event::Key(KeyEvent::new(
                 KeyCode::Char(' '),

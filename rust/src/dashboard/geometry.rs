@@ -127,11 +127,7 @@ impl State {
     }
 
     pub(super) fn resize_panels(&mut self) -> std::io::Result<()> {
-        let dividers = [
-            Divider::Sidebar,
-            Divider::Preview,
-            Divider::Dual,
-        ];
+        let dividers = [Divider::Sidebar, Divider::Preview, Divider::Dual];
         loop {
             let labels: Vec<_> = dividers
                 .iter()
@@ -161,6 +157,19 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_layout_uses_full_available_height() {
+        let state = State::new(None);
+        for height in [7, 16, 26, 50] {
+            let layout = state.layout(120, height);
+            assert_eq!(layout.height, height);
+            assert_eq!(
+                layout.capacity(),
+                usize::from(height.saturating_sub(7)).max(1)
+            );
+        }
+    }
 
     #[test]
     fn panel_sizes_share_drag_and_menu_limits() {

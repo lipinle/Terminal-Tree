@@ -380,6 +380,7 @@ mod tests {
         broken["preview_percent"] = serde_json::json!(99);
         assert!(Preferences::decode(&broken).is_err());
     }
+
     #[cfg(feature = "native-ops")]
     #[test]
     fn legacy_terminal_preferences_are_ignored_and_not_written() {
@@ -393,5 +394,4 @@ mod tests {
         assert!(saved.get("terminal_percent").is_none());
         assert_eq!(saved["sidebar_width"], value["sidebar_width"]);
     }
-
 }

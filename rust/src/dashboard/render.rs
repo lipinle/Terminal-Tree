@@ -20,7 +20,17 @@ use terminal_tree::{display_name, Model};
 
 impl State {
     #[cfg(feature = "native-ops")]
-    fn git_button(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
+    fn companion_buttons(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
+        if super::view::terminal_tab_hit(width, super::view::TERMINAL_TAB_X) {
+            queue!(
+                out,
+                MoveTo(super::view::TERMINAL_TAB_X, 0),
+                SetBackgroundColor(self.prefs.selection),
+                SetForegroundColor(self.prefs.foreground),
+                Print(super::view::TERMINAL_TAB_LABEL),
+                SetBackgroundColor(self.prefs.background)
+            )?;
+        }
         if width >= 83 {
             queue!(
                 out,
@@ -148,7 +158,7 @@ impl State {
             SetBackgroundColor(self.prefs.background)
         )?;
         #[cfg(feature = "native-ops")]
-        self.git_button(&mut out, width)?;
+        self.companion_buttons(&mut out, width)?;
         draw_reset_button(&mut out, width, &self.prefs)?;
         self.draw_menu_focus(&mut out, width)?;
         if h < 8 {
@@ -348,7 +358,7 @@ impl State {
             SetBackgroundColor(self.prefs.background)
         )?;
         #[cfg(feature = "native-ops")]
-        self.git_button(&mut out, l.width)?;
+        self.companion_buttons(&mut out, l.width)?;
         draw_reset_button(&mut out, l.width, &self.prefs)?;
         self.draw_menu_focus(&mut out, l.width)?;
         if h < 8 {

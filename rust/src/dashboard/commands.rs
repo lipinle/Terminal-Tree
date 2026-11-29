@@ -145,6 +145,11 @@ impl State {
         if category == 4 && cfg!(feature = "native-ops") {
             commands.extend([
                 (
+                    "Open GNOME Terminal tab (Alt+T)",
+                    KeyCode::Char('t'),
+                    KeyModifiers::ALT,
+                ),
+                (
                     "eza: detailed listing (Alt+E)",
                     KeyCode::Char('e'),
                     KeyModifiers::ALT,
@@ -238,10 +243,10 @@ mod tests {
                 writable && cfg!(feature = "paranoid-preview")
             );
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
-            for key in ['h', 'm', 's', 't'] {
+            for key in ['h', 'm', 's'] {
                 assert!(!bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)));
             }
-            for key in ['e', 'z'] {
+            for key in ['e', 'z', 't'] {
                 assert_eq!(
                     bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)),
                     cfg!(feature = "native-ops")

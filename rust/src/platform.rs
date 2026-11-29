@@ -44,6 +44,45 @@ pub fn open_file(path: &Path) -> io::Result<Child> {
         "External file opening is not implemented for this platform preview",
     ))
 }
+/// Explicit desktop action: open a separate GNOME Terminal tab, not a PTY.
+/// The desktop session chooses the target window; never invoke a shell here.
+#[cfg(feature = "native-ops")]
+pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
+    if !path.is_absolute() || !path.is_dir() {
+        return Err(io::Error::other("Select an existing absolute directory"));
+    }
+    if !Path::new("/usr/bin/gnome-terminal").is_file() {
+        return Err(io::Error::other("GNOME Terminal is not installed"));
+    }
+    let status = terminal_tab_command(path).status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "GNOME Terminal tab request failed ({status})"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "native-ops")]
+fn terminal_tab_command(path: &Path) -> Command {
+    let mut command = Command::new("/usr/bin/timeout");
+    command
+        .args([
+            "--kill-after=1s",
+            "5s",
+            "/usr/bin/gnome-terminal",
+            "--tab",
+            "--working-directory",
+        ])
+        .arg(path)
+        .current_dir("/")
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+}
+
 pub fn home_dir() -> Option<std::path::PathBuf> {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var_os(key)
@@ -94,6 +133,17 @@ pub fn properties(path: &Path) -> io::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "native-ops")]
+    #[test]
+    fn terminal_tab_path_is_one_argument() {
+        let path = std::path::Path::new("/tmp/a folder; not a command");
+        let command = super::terminal_tab_command(path);
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args.last().copied(), Some(path.as_os_str()));
+        assert_eq!(args.len(), 6);
+        assert!(args.contains(&std::ffi::OsStr::new("--tab")));
+    }
+
     #[test]
     fn relative_path_is_not_passed_to_opener() {
         assert_eq!(

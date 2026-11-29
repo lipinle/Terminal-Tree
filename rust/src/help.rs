@@ -31,6 +31,7 @@ const TOPICS: &[Topic] = &[
             ("q / Esc / Ctrl+C", "Exit the navigator outside a prompt or operation."),
             ("F1 / ?", "Open this guide."),
             ("Ctrl+P", "Native Linux companion tools: eza listing, 7-Zip archive inspection and explicitly trusted Git status. Install the corresponding system packages first."),
+            ("Alt+T / Terminal", "Open a new GNOME Terminal tab in the current folder (native Linux). Use Ctrl+Shift+T in GNOME Terminal for its own new-tab action."),
             ("Shell navigation", "In tt_rust_nav, Enter on a folder exits to Bash in that folder. Right continues browsing. Esc, q or Ctrl+C cancels the selection."),
         ],
     },

@@ -85,6 +85,49 @@ def main():
                 process.terminate()
                 process.wait(timeout=5)
 
+        # A separate real dashboard session exercises the external tab action.
+        dashboard = subprocess.Popen(
+            ["gnome-terminal", "--wait", "--geometry=120x30", "--title=TT GNOME dashboard",
+             "--", "env", *[f"{k}={env[k]}" for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
+                                                        "XDG_DATA_HOME", "TT_GRAPHICS")],
+             binary, "--app", str(fixture)], env=env)
+        try:
+            wait_text("[>_ Terminal]")
+            window = run("xdotool", "search", "--onlyvisible", "--name", "TT GNOME dashboard").splitlines()[0]
+            run("xdotool", "windowfocus", "--sync", window)
+            for route in ("shortcut", "mouse"):
+                text, value = wait_text("[>_ Terminal]")
+                if route == "shortcut":
+                    run("xdotool", "key", "alt+t")
+                else:
+                    index = value.rfind("[>_ Terminal]") + 4
+                    x, y, width, height = text.getCharacterExtents(index, pyatspi.DESKTOP_COORDS)
+                    assert width > 0 and height > 0
+                    run("xdotool", "mousemove", str(x + width // 2), str(y + height // 2), "click", "1")
+                # Wait for a real second terminal before typing anything.
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    if len(list(terminal_nodes())) >= 2:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise TimeoutError("external GNOME Terminal tab not observed")
+                run("xdotool", "type", "--clearmodifiers", "printf 'TT_TAB_CWD:%s\\n' \"$PWD\"")
+                run("xdotool", "key", "Return")
+                wait_text("TT_TAB_CWD:" + str(fixture))
+                run("xdotool", "key", "ctrl+shift+w")
+                wait_text("[>_ Terminal]")
+                assert dashboard.poll() is None
+            run("xdotool", "key", "q")
+            assert dashboard.wait(timeout=10) == 0
+            assert (fixture / "sentinel.txt").read_text() == "preserve"
+            assert sorted(p.name for p in fixture.iterdir()) == ["child", "sentinel.txt"]
+            print("TT_GNOME_EXTERNAL_TAB shortcut and mouse working directory passed")
+        finally:
+            if dashboard.poll() is None:
+                dashboard.terminate()
+                dashboard.wait(timeout=5)
+
 
 if __name__ == "__main__":
     main()

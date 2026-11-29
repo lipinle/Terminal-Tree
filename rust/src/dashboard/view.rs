@@ -32,6 +32,17 @@ const TOOLBAR: [(&str, &str); 5] = [
     ("Tree", "[Tree]"),
 ];
 
+#[cfg(feature = "native-ops")]
+pub(super) const TERMINAL_TAB_X: u16 = 63;
+#[cfg(feature = "native-ops")]
+pub(super) const TERMINAL_TAB_LABEL: &str = "[>_ Terminal]";
+
+#[cfg(feature = "native-ops")]
+pub(super) fn terminal_tab_hit(width: u16, column: u16) -> bool {
+    let end = TERMINAL_TAB_X + TERMINAL_TAB_LABEL.len() as u16;
+    width >= end && (TERMINAL_TAB_X..end).contains(&column)
+}
+
 const RESET_X: u16 = 85;
 const RESET_LABEL: &str = "[Reset]";
 
