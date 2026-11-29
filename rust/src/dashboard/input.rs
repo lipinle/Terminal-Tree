@@ -460,6 +460,31 @@ impl State {
                     return Ok(None);
                 }
                 #[cfg(feature = "native-ops")]
+                if k.modifiers == KeyModifiers::ALT
+                    && matches!(k.code, KeyCode::Char('e' | 'z'))
+                {
+                    use terminal_tree::external_tools::Tool;
+                    let selected = if let Some(tree) = &self.expanded_tree {
+                        tree.rows().get(tree.selected()).map(|r| r.entry.path.clone())
+                    } else {
+                        model.entries.get(model.selected).map(|e| e.path.clone())
+                    };
+                    let tool = if k.code == KeyCode::Char('e') {
+                        Tool::Eza
+                    } else {
+                        Tool::SevenZip
+                    };
+                    self.side_focus = false;
+                    crate::tools_ui::show_tool(
+                        tool,
+                        &model.directory,
+                        selected.as_deref(),
+                        self.prefs.companions,
+                        &mut self.last_tool,
+                    )?;
+                    return Ok(None);
+                }
+                #[cfg(feature = "native-ops")]
                 if k.code == KeyCode::Char('p') && k.modifiers == KeyModifiers::CONTROL {
                     self.expanded_tree = None;
                     crate::tools_ui::show_filtered(

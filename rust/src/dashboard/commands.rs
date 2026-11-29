@@ -162,6 +162,12 @@ impl State {
         if cfg!(feature = "paranoid-preview") && category == 1 && writable {
             commands.push(("Recover retained copy (O)", KeyCode::Char('O'), plain));
         }
+        if category == 4 && cfg!(feature = "native-ops") {
+            commands.extend([
+                ("eza: detailed listing (Alt+E)", KeyCode::Char('e'), KeyModifiers::ALT),
+                ("7-Zip: inspect archive (Alt+Z)", KeyCode::Char('z'), KeyModifiers::ALT),
+            ]);
+        }
         if category == 4 && writable {
             commands.push(("File actions (F6)", KeyCode::F(6), plain));
             commands.push(("Recovery", KeyCode::Char('j'), plain));
@@ -244,6 +250,12 @@ mod tests {
                 writable && cfg!(feature = "paranoid-preview")
             );
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
+            for key in ['e', 'z'] {
+                assert_eq!(
+                    bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)),
+                    cfg!(feature = "native-ops")
+                );
+            }
         }
     }
 }

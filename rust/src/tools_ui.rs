@@ -38,24 +38,41 @@ pub fn show_filtered(
     let Some(choice) = super::choose("Tools | Esc cancel", &labels)? else {
         return Ok(());
     };
-    if let Some((tool, _)) = entries.get(choice) {
-        if !enabled[choice] {
-            return super::page(
-                "Companion disabled",
-                &[format!(
-                    "{} is disabled. Enable it in Add-ons.",
-                    tool.label()
-                )],
-            );
-        }
-        if !tool.installed() {
-            return installation_help();
-        }
+    let Some((tool, _)) = entries.get(choice) else {
+        return installation_help();
+    };
+    show_tool(*tool, directory, selected, enabled, last)
+}
+
+/// Direct actions and the companion chooser share exactly the same policy.
+pub fn show_tool(
+    tool: Tool,
+    directory: &Path,
+    selected: Option<&Path>,
+    enabled: [bool; 3],
+    last: &mut Option<String>,
+) -> io::Result<()> {
+    let choice = match tool {
+        Tool::Eza => 0,
+        Tool::SevenZip => 1,
+        Tool::Git => 2,
+    };
+    if !enabled[choice] {
+        return super::page(
+            "Companion disabled",
+            &[format!("{} is disabled. Enable it in Add-ons.", tool.label())],
+        );
     }
-    if choice >= entries.len() {
+    if !tool.installed() {
         return installation_help();
     }
-    if choice == 2 {
+    if matches!(tool, Tool::SevenZip) && !selected.is_some_and(Path::is_file) {
+        return super::page(
+            "7-Zip: select an archive",
+            &["Select an archive file, then use Tools / Inspect archive.".into()],
+        );
+    }
+    if matches!(tool, Tool::Git) {
         let labels = vec![
             "Cancel".into(),
             "I trust this repository; run Git status".into(),
@@ -74,20 +91,20 @@ pub fn show_filtered(
         style::Print,
         terminal::{Clear, ClearType},
     };
-    let name = entries[choice].0.label();
+    let name = tool.label();
     execute!(
         std::io::stdout(),
         MoveTo(0, 0),
         Clear(ClearType::All),
         Print(format!("Running {name} (foreground)"))
     )?;
-    let result = match choice {
-        0 => external_tools::eza(directory).map(|lines| ("eza directory listing", lines)),
-        1 => selected
+    let result = match tool {
+        Tool::Eza => external_tools::eza(directory).map(|lines| ("eza directory listing", lines)),
+        Tool::SevenZip => selected
             .ok_or_else(|| io::Error::other("select an archive"))
             .and_then(external_tools::archive)
             .map(|lines| ("7-Zip archive information (read-only)", lines)),
-        _ => external_tools::git_status(directory).map(|lines| ("Git status", lines)),
+        Tool::Git => external_tools::git_status(directory).map(|lines| ("Git status", lines)),
     };
     match result {
         Ok((title, lines)) => {
@@ -96,7 +113,10 @@ pub fn show_filtered(
         }
         Err(error) => {
             *last = Some(format!("{name}: failed"));
-            Err(error)
+            super::page(
+                "Companion failed",
+                &[format!("{name}: {error}"), "No file operation was requested.".into()],
+            )
         }
     }
 }

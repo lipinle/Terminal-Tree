@@ -53,11 +53,20 @@ tt_rust_ls() {
         return 2
     fi
     local path="${1:-.}"
-    if command -v eza >/dev/null 2>&1; then
-        command eza -- "$path"
-    else
-        # Absolute pathname prevents an argument from becoming a list option.
-        [[ "$path" == /* ]] || path="$PWD/$path"
-        "$_tt_rust_program" --list "$path"
+    # Use the same distribution location as the native companion resolver.
+    # The shell listing is explicit and is never parsed by the file manager.
+    if [[ -x /usr/bin/eza ]] && /usr/bin/eza --group-directories-first --color=auto -- "$path"; then
+        return 0
     fi
+    # Absolute pathname prevents an argument from becoming a list option.
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    "$_tt_rust_program" --list "$path"
+}
+
+tt_rust_7zip() {
+    if (( $# != 1 )); then
+        printf 'Usage: tt_rust_7zip ARCHIVE\n' >&2
+        return 2
+    fi
+    "$_tt_rust_program" --7zip-list "$1"
 }

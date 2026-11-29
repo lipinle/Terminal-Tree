@@ -16,8 +16,8 @@ const DESCRIPTIONS: [&str; 4] = [
     "Render image thumbnails and PDF pages",
 ];
 const DETAILS: [&str; 4] = [
-    "Run manually from Tools. Read-only listing.",
-    "Run manually from Tools. Read-only archive inspection.",
+    "Tools / eza (Alt+E): detailed listing; native file view is unchanged.",
+    "Tools / 7-Zip (Alt+Z): inspect selected archive; no extraction.",
     "Explicit trust required. Local editing is separate from the file journal.",
     "Runs on selection when enabled. Separate Rust helper.",
 ];
