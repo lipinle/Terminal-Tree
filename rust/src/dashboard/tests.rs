@@ -79,13 +79,7 @@ fn list_cells_fit_and_sizes_are_readable() {
     for width in 0..150 {
         let text = file_rows::list_columns("ภาษาไทย long name.txt", "1.0 MiB", "txt", width, true);
         assert!(text.width() <= usize::from(width));
-        let oversized = file_rows::list_columns(
-            "file",
-            "12345678901234567890",
-            "txt",
-            width,
-            true,
-        );
+        let oversized = file_rows::list_columns("file", "12345678901234567890", "txt", width, true);
         assert!(oversized.width() <= usize::from(width));
         assert!(
             table_columns(

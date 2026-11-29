@@ -76,9 +76,9 @@ pub fn supported() -> bool {
 pub fn expanded_supported() -> bool {
     backend() != Backend::Unicode
 }
-pub fn pixel_bounds(cols: u16, rows: u16) -> (u32, u32) {
+fn cell_dimensions() -> (u32, u32) {
     // Actual window pixel dimensions when available; conservative estimate otherwise.
-    let (cw, ch) = super::x11_overlay::cell_size().unwrap_or_else(|| {
+    super::x11_overlay::cell_size().unwrap_or_else(|| {
         crossterm::terminal::window_size()
             .ok()
             .filter(|s| s.width > 0 && s.height > 0 && s.columns > 0 && s.rows > 0)
@@ -89,7 +89,10 @@ pub fn pixel_bounds(cols: u16, rows: u16) -> (u32, u32) {
                 )
             })
             .unwrap_or((10, 20))
-    });
+    })
+}
+pub fn pixel_bounds(cols: u16, rows: u16) -> (u32, u32) {
+    let (cw, ch) = cell_dimensions();
     (
         (u32::from(cols) * cw).clamp(1, 1024),
         (u32::from(rows) * ch).clamp(1, 1024),
@@ -155,13 +158,19 @@ fn encode(
     }
     Ok(())
 }
+fn fit_cells(image: (usize, usize), area: (u16, u16), cell: (u32, u32)) -> (u16, u16) {
+    let (cols, rows) = (area.0.max(1), area.1.max(1));
+    let (cw, ch) = (f64::from(cell.0.max(1)), f64::from(cell.1.max(1)));
+    let (iw, ih) = (image.0.max(1) as f64, image.1.max(1) as f64);
+    let scale = (f64::from(cols) * cw / iw).min(f64::from(rows) * ch / ih);
+    let c = (iw * scale / cw).round() as u16;
+    let r = (ih * scale / ch).round() as u16;
+    (c.clamp(1, cols), r.clamp(1, rows))
+}
+
 pub fn fit(frame: &Frame, cols: u16, rows: u16) -> (u16, u16) {
-    let (w, h) = pixel_bounds(cols, rows);
-    // pixel_bounds may cap the requested size, so use the relative cell ratio.
-    let scale = (f64::from(w) / frame.width as f64).min(f64::from(h) / frame.height as f64);
-    let c = ((frame.width as f64 * scale / f64::from(w)) * f64::from(cols)).round() as u16;
-    let r = ((frame.height as f64 * scale / f64::from(h)) * f64::from(rows)).round() as u16;
-    (c.clamp(1, cols.max(1)), r.clamp(1, rows.max(1)))
+    // The decoder's 1024-pixel cap is not the terminal's physical aspect ratio.
+    fit_cells((frame.width, frame.height), (cols, rows), cell_dimensions())
 }
 pub struct Slot {
     id: u32,
@@ -395,6 +404,15 @@ mod tests {
             Unicode
         );
     }
+    #[test]
+    fn placement_preserves_physical_aspect_above_decoder_limit() {
+        assert_eq!(fit_cells((512, 512), (160, 40), (10, 20)), (80, 40));
+        assert_eq!(fit_cells((512, 512), (80, 80), (10, 20)), (80, 40));
+        assert_eq!(fit_cells((640, 320), (100, 60), (10, 20)), (100, 25));
+        assert_eq!(fit_cells((320, 640), (100, 60), (10, 20)), (60, 60));
+        assert_eq!(fit_cells((1, 1), (0, 0), (0, 0)), (1, 1));
+    }
+
     #[test]
     fn base64_and_chunk_bounds() {
         assert_eq!(b64(b"f"), b"Zg==");

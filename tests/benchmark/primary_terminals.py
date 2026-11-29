@@ -2,6 +2,7 @@
 """Real primary desktop terminal smoke, with transcript oracle; not a pixel test."""
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -47,7 +48,9 @@ def smoke(binary, name):
         runner = ["/usr/bin/script", "-q", "-e", "-f", "-c", script, str(transcript)]
         env = dict(os.environ, HOME=str(base), XDG_CONFIG_HOME=str(base / "config"),
                    XDG_DATA_HOME=str(base / "data"), XDG_STATE_HOME=str(base / "state"),
-                   GDK_BACKEND="x11", LIBGL_ALWAYS_SOFTWARE="1", TT_GRAPHICS="auto")
+                   GDK_BACKEND="x11", LIBGL_ALWAYS_SOFTWARE="1", TT_GRAPHICS="auto",
+                   TT_GRID_GRAPHICS="1", TT_ICON_STYLE="unicode",
+                   TT_APP_CONFIG_DIR=str(base / "config" / "terminal-tree"))
         for key in ("TMUX", "STY", "KITTY_WINDOW_ID", "KITTY_LISTEN_ON",
                     "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY",
                     "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET"):
@@ -111,8 +114,25 @@ def smoke(binary, name):
 
                 step("Right", b"Expanded tree:")
                 step("Escape", "├─▸".encode())
+                grid_offset = transcript.stat().st_size
                 step("1", b"Grid View")
+                rgb_terminals = ("kitty", "ghostty", "wezterm")
+                image_id = re.compile(rb"\x1b_Ga=T,t=d,f=24,s=48,v=32,i=(\d+),c=6,r=2,")
+                delete_id = re.compile(rb"\x1b_Ga=d,d=I,i=(\d+),q=2;")
+                if name in rgb_terminals:
+                    placed = wait(
+                        lambda: set(image_id.findall(transcript.read_bytes()[grid_offset:])),
+                        f"{name}: native grid RGB transmission missing")
+                    assert 1 <= len(placed) <= 32
                 step("2", b"List View")
+                traffic = transcript.read_bytes()[grid_offset:]
+                if name in rgb_terminals:
+                    # This checks owned-ID protocol lifecycle, not rendered pixels.
+                    assert set(image_id.findall(traffic)) <= set(delete_id.findall(traffic))
+                    print(f"TT_PRIMARY_RGB {name}: transmit and delete protocol passed")
+                else:
+                    assert not image_id.search(traffic), f"{name}: unexpected native grid"
+                    print(f"TT_PRIMARY_RGB {name}: Unicode fallback passed")
                 xdo("windowsize", window, "650", "450")
                 time.sleep(0.5)
                 step("3", b"Tree View")
@@ -160,7 +180,6 @@ def smoke(binary, name):
                         opened = wait(lambda: panes() if len(panes()) == 2 else None,
                                       "WezTerm external tab not created")
                     except TimeoutError:
-                        import re
                         # Diagnostic only: retain the visible error line without dumping environment.
                         cleaned = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b" ",
                                          transcript.read_bytes())

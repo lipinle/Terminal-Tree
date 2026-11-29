@@ -168,11 +168,7 @@ pub(super) fn list_columns(
             pad_cell(kind, 11)
         )
     } else if w >= 30 {
-        format!(
-            "{} {:>12}",
-            pad_cell(name, w - 13),
-            crate::clip(size, 12)
-        )
+        format!("{} {:>12}", pad_cell(name, w - 13), crate::clip(size, 12))
     } else {
         crate::clip(name, w)
     }
