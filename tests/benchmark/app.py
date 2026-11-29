@@ -186,9 +186,81 @@ def create_and_settings_parity(binary):
     print("TT_CREATE_PARITY 12 create/cancel and 3 settings action checks passed")
 
 
+def rename_and_keep_both_parity(binary):
+    """Exercise real rename and collision-safe copy independently by input route."""
+    for route in ("shortcut", "mouse", "arrow"):
+        for operation in ("rename", "keep-both"):
+            for cancel in (False, True):
+                with tempfile.TemporaryDirectory(prefix="tt-transfer-parity-") as tmp:
+                    root = Path(tmp)
+                    work, journal = root / "work", root / "journal"
+                    work.mkdir(mode=0o700)
+                    journal.mkdir(mode=0o700)
+                    data = work / ".data"
+                    data.mkdir(mode=0o700)
+                    source = work / "source"
+                    source.write_bytes(b"original payload")
+                    sentinel = root / "untouched"
+                    sentinel.write_bytes(b"outside workspace")
+                    if operation == "rename":
+                        steps = edit_entry(route, b"\x1bOQ", 4, b"Name:")
+                        if route == "shortcut":
+                            steps += [(b"a\r", b"Rename item")]
+                        elif route == "mouse":
+                            steps += [
+                                (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                                (b"\x1b[<0;2;5M", b"a_"),
+                                (b"\x1b[<0;2;3M", b"Name: a_"),
+                                (b"\x1b[<0;116;26M", b"Rename item"),
+                            ]
+                        else:
+                            steps += [
+                                (b"\x1b[A", b"Mouse keyboard"),
+                                (b"\x1b[B\x1b[B\r", b"a_"),
+                                (b"\x1b[A\x1b[A\r", b"Name: a_"),
+                                (b"\r", b"Rename item"),
+                            ]
+                        target = work / "a"
+                        final = b"Renamed"
+                    else:
+                        steps = edit_entry(route, b"\x03", 0, b"Clipboard: 1 files")
+                        steps += edit_entry(route, b"V", 18, b"Copy item")
+                        target = work / "source (1)"
+                        final = b"Transfer completed"
+                    if route == "mouse":
+                        finish = b"\x1b[<0;13;26M" if cancel else b"\x1b[<0;2;26M"
+                    else:
+                        finish = b"\x1b" if cancel else b"\r"
+                    steps.append((finish, b"Cancelled" if cancel else final))
+                    session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                            root, b"Clipboard: 0 files", steps)
+                    expected = {data}
+                    if cancel or operation == "keep-both":
+                        expected.add(source)
+                        assert source.read_bytes() == b"original payload"
+                    else:
+                        assert not source.exists()
+                    if not cancel:
+                        expected.add(target)
+                        assert target.read_bytes() == b"original payload"
+                        records = [json.loads(p.read_text()) for p in journal.glob("*.done.json")]
+                        assert len(records) == 1
+                        assert records[0]["operation"] == ("move" if operation == "rename" else "copy")
+                        assert records[0]["source"] == str(source)
+                        assert records[0]["destination"] == str(target)
+                    else:
+                        assert not target.exists()
+                        assert not list(journal.glob("*.done.json"))
+                    assert set(work.iterdir()) == expected
+                    assert sentinel.read_bytes() == b"outside workspace"
+                    assert not list(journal.glob("*.pending.json"))
+    print("TT_RENAME_KEEP_BOTH_PARITY 12 successful/cancel checks across three input routes passed")
+
+
 def main(binary):
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
+    rename_and_keep_both_parity(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")

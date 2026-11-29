@@ -321,9 +321,7 @@ mod tests {
         let reviewed_index = repo.staged_identity().unwrap();
         std::fs::write(root.join("a"), "changed after review").unwrap();
         repo.stage(&repo.status().unwrap()[0], true).unwrap();
-        assert!(repo
-            .commit("stale", &reviewed, &reviewed_index)
-            .is_err());
+        assert!(repo.commit("stale", &reviewed, &reviewed_index).is_err());
         std::fs::write(root.join("a"), "first").unwrap();
         repo.stage(&repo.status().unwrap()[0], true).unwrap();
         repo.commit(
