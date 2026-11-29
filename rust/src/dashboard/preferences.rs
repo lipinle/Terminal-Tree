@@ -1,6 +1,7 @@
 //! Application preferences, settings dialogs and navigation bindings.
 use super::view::View;
 use super::State;
+use crate::settings_ui::{choose, status};
 use crossterm::{
     event::{Event, KeyCode, KeyModifiers},
     style::Color,
@@ -173,6 +174,7 @@ impl State {
     }
 
     fn key_settings(&mut self) -> io::Result<()> {
+        let mut selected = 0;
         loop {
             let mut labels: Vec<_> = NAV_LABELS
                 .iter()
@@ -180,7 +182,7 @@ impl State {
                 .map(|(i, name)| format!("{name}: {:?}", NAV_KEYS[self.prefs.navigation[i]]))
                 .collect();
             labels.push("Reset navigation shortcuts".into());
-            let Some(action) = crate::choose("Settings / Navigation shortcuts", &labels)? else {
+            let Some(action) = choose("Settings / Navigation shortcuts", &labels, &[], &mut selected)? else {
                 return Ok(());
             };
             if action == 9 {
@@ -189,7 +191,7 @@ impl State {
             }
             let keys: Vec<_> = NAV_KEYS.iter().map(|key| format!("{key:?}")).collect();
             if let Some(key) =
-                crate::choose("Select key (swaps existing navigation binding)", &keys)?
+                choose("Select key (swaps existing navigation binding)", &keys, &[], &mut 0)?
             {
                 if let Some(other) = self.prefs.navigation.iter().position(|&n| n == key) {
                     self.prefs.navigation.swap(action, other);
@@ -215,6 +217,7 @@ impl State {
     }
 
     fn appearance(&mut self) -> io::Result<()> {
+        let mut selected = 0;
         loop {
             let labels = [
                 "Terminal defaults".into(),
@@ -226,7 +229,17 @@ impl State {
                 "Custom selection color".into(),
                 "Font family and size help".into(),
             ];
-            match crate::choose("Settings / Appearance", &labels)? {
+            let descriptions = [
+                "Use the terminal emulator's default foreground and background.",
+                "Dark background with light text and blue selection.",
+                "Light background with dark text and blue selection.",
+                "Set the foreground color using #RRGGBB or default.",
+                "Set the application background color.",
+                "Set the accent used for headings and active elements.",
+                "Set the selected file background color.",
+                "Font size and family are configured in your terminal emulator.",
+            ];
+            match choose("Settings / Appearance", &labels, &descriptions, &mut selected)? {
                 None => return Ok(()),
                 Some(0) => {
                     (self.prefs.foreground,self.prefs.background,self.prefs.accent,self.prefs.selection) =
@@ -265,22 +278,37 @@ impl State {
     }
 
     fn display_settings(&mut self, model: &mut Model) -> io::Result<()> {
+        let mut selected = 0;
         loop {
             let labels = [
-                format!("Sidebar: {}", self.prefs.sidebar),
-                format!("Live preview: {}", self.preview_enabled),
-                format!("Location toolbar: {}", self.prefs.toolbar),
-                format!("File icons: {}", self.prefs.show_icons),
-                format!("File-type colors: {}", self.prefs.file_colors),
-                format!("Extra status details: {}", self.prefs.status_details),
-                format!("Hidden files: {}", model.hidden),
+                format!("Sidebar: {}", status(self.prefs.sidebar)),
+                format!("Live preview: {}", status(self.preview_enabled)),
+                format!("Location toolbar: {}", status(self.prefs.toolbar)),
+                format!("File icons: {}", status(self.prefs.show_icons)),
+                format!("File-type colors: {}", status(self.prefs.file_colors)),
+                format!("Extra status details: {}", status(self.prefs.status_details)),
+                format!("Hidden files: {}", status(model.hidden)),
                 format!("Layout zoom: {}", self.zoom),
                 format!("File view: {}", self.view.name()),
                 "Reset layout / hide preview".into(),
-                format!("List type column: {}", self.prefs.list_details),
+                format!("List type column: {}", status(self.prefs.list_details)),
                 "Resize panels".into(),
             ];
-            match crate::choose("Settings / Display (Enter toggles)", &labels)? {
+            let descriptions = [
+                "Show the navigation sidebar.",
+                "Show the selected file preview when space permits.",
+                "Show the location and view toolbar.",
+                "Display file-type icons.",
+                "Color files by their type.",
+                "Show additional information in the status area.",
+                "Include hidden entries in the current directory.",
+                "Cycle through three file-view densities.",
+                "Switch between Tree, Grid and List.",
+                "Restore the default layout and hide the preview.",
+                "Show file type in the detailed list.",
+                "Adjust sidebar, preview and dual-pane widths.",
+            ];
+            match choose("Settings / Display (Enter toggles)", &labels, &descriptions, &mut selected)? {
                 None => return Ok(()),
                 Some(0) => {
                     self.prefs.sidebar = !self.prefs.sidebar;
@@ -319,17 +347,24 @@ impl State {
     }
 
     fn icon_settings(&mut self) -> io::Result<()> {
+        let mut selected = 0;
         loop {
             let labels = [
                 format!("Icon style: {}", self.icons.name()),
-                format!("Show icons: {}", self.prefs.show_icons),
+                format!("Show icons: {}", status(self.prefs.show_icons)),
                 format!(
                     "Custom extension mappings: {} (import JSON)",
                     self.prefs.custom.len()
                 ),
                 "Remove custom mappings".into(),
             ];
-            match crate::choose("Settings / Icons", &labels)? {
+            let descriptions = [
+                "Choose Unicode, Seti (Nerd Font) or ASCII.",
+                "Show or hide file icons.",
+                "Import a validated mapping from a local JSON file.",
+                "Clear custom extension mappings from this session.",
+            ];
+            match choose("Settings / Icons", &labels, &descriptions, &mut selected)? {
                 None => return Ok(()),
                 Some(0) => self.choose_icons()?,
                 Some(1) => self.prefs.show_icons = !self.prefs.show_icons,
@@ -377,6 +412,7 @@ impl State {
     }
 
     pub(super) fn settings_center(&mut self, model: &mut Model) -> io::Result<()> {
+        let mut selected = 0;
         loop {
             let labels = [
                 "Appearance / text and colors".into(),
@@ -384,12 +420,23 @@ impl State {
                 "Display / panels and view".into(),
                 "Add-ons / integration status".into(),
                 "Save application preferences".into(),
-                format!("Autosave on normal exit: {}", self.prefs.autosave),
+                format!("Autosave on normal exit: {}", status(self.prefs.autosave)),
                 "Manage bookmarks".into(),
                 "Navigation shortcuts".into(),
                 "Reset application preferences (session)".into(),
             ];
-            match crate::choose("Settings Center", &labels)? {
+            let descriptions = [
+                "Theme presets and individual colors.",
+                "Icon style, visibility and custom mappings.",
+                "Sidebar, preview, file views and panel dimensions.",
+                "Optional tools, installation status and graphics backend.",
+                "Save preferences explicitly to the private configuration.",
+                "Save changes on normal exit after explicit opt-in.",
+                "Reorder or remove navigation bookmarks.",
+                "Customize the navigation keys.",
+                "Reset display and companion preferences in this session.",
+            ];
+            match choose("Settings Center", &labels, &descriptions, &mut selected)? {
                 None => return Ok(()),
                 Some(0) => self.appearance()?,
                 Some(1) => self.icon_settings()?,
@@ -444,7 +491,12 @@ impl State {
             "Seti — requires a compatible Nerd Font".into(),
             "ASCII — maximum compatibility".into(),
         ];
-        if let Some(index) = crate::choose("Icon style", &labels)? {
+        let mut selected = match self.icons {
+            Style::Unicode => 0,
+            Style::Seti => 1,
+            Style::Ascii => 2,
+        };
+        if let Some(index) = choose("Icon style", &labels, &[], &mut selected)? {
             self.icons = [Style::Unicode, Style::Seti, Style::Ascii][index];
         }
         Ok(())

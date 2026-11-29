@@ -1,0 +1,237 @@
+//! Responsive settings pages, shared by preferences and integrations.
+use crate::dialog_controls::{choice_visible, hit, navigate, plain_click, viewport};
+use crossterm::{
+    cursor::MoveTo,
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
+    queue,
+    style::{Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor},
+    terminal::{self, Clear, ClearType},
+};
+use std::io::{self, Write};
+use unicode_width::UnicodeWidthStr;
+
+const FOOTER: &str = "[Back] [Up] [Down] | Enter/Right select";
+
+#[derive(Debug, PartialEq, Eq)]
+struct Layout {
+    width: usize,
+    height: u16,
+    list_width: usize,
+    capacity: usize,
+    detail: Option<(usize, usize, usize)>,
+}
+
+impl Layout {
+    fn new(width: usize, height: u16, count: usize, longest: usize) -> Self {
+        let capacity = usize::from(height.saturating_sub(2));
+        let side = width >= 90 && longest.max(36) + 34 <= width;
+        let list_width = if side { longest.max(36) + 2 } else { width };
+        let detail = if side {
+            Some((list_width + 2, 1, capacity))
+        } else if capacity >= count + 4 {
+            Some((0, count + 2, capacity - count - 1))
+        } else {
+            None
+        };
+        Self {
+            width,
+            height,
+            list_width,
+            capacity,
+            detail,
+        }
+    }
+
+    fn row(&self, column: u16, row: u16, top: usize, count: usize) -> Option<usize> {
+        if row == 0 || usize::from(row) > self.capacity
+            || usize::from(column) >= self.list_width
+        {
+            return None;
+        }
+        let index = top + usize::from(row - 1);
+        (index < count).then_some(index)
+    }
+
+    fn can_select(&self, label: &str) -> bool {
+        choice_visible(label, self.list_width, self.height, true)
+    }
+}
+
+pub fn status(value: bool) -> &'static str {
+    if value {
+        "Enabled"
+    } else {
+        "Disabled"
+    }
+}
+
+/// Preferences that are changed in memory remain separate from explicit save.
+pub fn choose(
+    title: &str,
+    labels: &[String],
+    descriptions: &[&str],
+    selected: &mut usize,
+) -> io::Result<Option<usize>> {
+    choose_with_details(title, labels, descriptions, selected, &[], None)
+}
+
+pub fn choose_with_details(
+    title: &str,
+    labels: &[String],
+    descriptions: &[&str],
+    selected: &mut usize,
+    extra: &[String],
+    help: Option<usize>,
+) -> io::Result<Option<usize>> {
+    if labels.is_empty() {
+        return Ok(None);
+    }
+    let longest = labels.iter().map(|s| s.width()).max().unwrap_or(0);
+    let mut top = 0;
+    loop {
+        let (w, h) = terminal::size()?;
+        let l = Layout::new(usize::from(w.saturating_sub(1)), h, labels.len(), longest);
+        viewport(selected, &mut top, labels.len(), l.capacity);
+        let mut out = io::stdout().lock();
+        queue!(
+            out,
+            ResetColor,
+            Clear(ClearType::All),
+            MoveTo(0, 0),
+            SetAttribute(Attribute::Bold),
+            Print(crate::clip(title, l.width)),
+            SetAttribute(Attribute::Reset)
+        )?;
+        for (index, label) in labels.iter().enumerate().skip(top).take(l.capacity) {
+            let row = (index - top + 1) as u16;
+            let label = crate::clip(label, l.list_width);
+            queue!(out, MoveTo(0, row))?;
+            if index == *selected {
+                queue!(
+                    out,
+                    SetBackgroundColor(Color::Cyan),
+                    SetForegroundColor(Color::Black),
+                    Print(&label),
+                    Print(" ".repeat(l.list_width.saturating_sub(label.width()))),
+                    ResetColor
+                )?;
+            } else {
+                queue!(out, Print(label))?;
+            }
+        }
+        if let Some((x, y, rows)) = l.detail {
+            let width = l.width.saturating_sub(x);
+            let name = labels[*selected].split(" | ").next().unwrap_or("");
+            let mut lines = vec![format!("Selected: {name}")];
+            if let Some(description) = descriptions.get(*selected) {
+                lines.extend(crate::help::wrap(description, width.max(1)));
+            }
+            for entry in extra {
+                lines.extend(crate::help::wrap(entry, width.max(1)));
+            }
+            if x > 0 {
+                for row in 1..=l.capacity {
+                    queue!(out, MoveTo((x - 2) as u16, row as u16), Print("│"))?;
+                }
+            }
+            for (index, line) in lines.iter().take(rows).enumerate() {
+                queue!(out, MoveTo(x as u16, (y + index) as u16))?;
+                if index == 0 {
+                    queue!(out, SetAttribute(Attribute::Bold))?;
+                }
+                queue!(out, Print(crate::clip(line, width)), SetAttribute(Attribute::Reset))?;
+            }
+        }
+        if h > 1 {
+            let footer = if !l.can_select(&labels[*selected]) {
+                "[Back] | Enlarge to select"
+            } else {
+                FOOTER
+            };
+            queue!(out, MoveTo(0, h - 1), Print(crate::clip(footer, l.width)))?;
+        }
+        out.flush()?;
+        drop(out);
+
+        let input = event::read()?;
+        if terminal::size()? != (w, h) || matches!(input, Event::Resize(_, _)) {
+            continue;
+        }
+        match input {
+            Event::Key(k)
+                if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) =>
+            {
+                if k.kind == KeyEventKind::Press
+                    && k.code == KeyCode::Char('c')
+                    && k.modifiers == KeyModifiers::CONTROL
+                {
+                    return Ok(None);
+                }
+                if k.modifiers != KeyModifiers::NONE {
+                    continue;
+                }
+                match k.code {
+                    KeyCode::Esc | KeyCode::Left | KeyCode::Char('q') => return Ok(None),
+                    KeyCode::Enter | KeyCode::Right if k.kind == KeyEventKind::Press => {
+                        if l.can_select(&labels[*selected]) {
+                            return Ok(Some(*selected));
+                        }
+                    }
+                    KeyCode::Char('h' | 'H') if k.kind == KeyEventKind::Press => {
+                        if let Some(index) = help {
+                            return Ok(Some(index));
+                        }
+                    }
+                    code => *selected = navigate(*selected, labels.len(), l.capacity, code),
+                }
+            }
+            Event::Mouse(mouse) if plain_click(&mouse) => {
+                if h > 1 && mouse.row == h - 1 {
+                    let footer = if l.can_select(&labels[*selected]) {
+                        FOOTER
+                    } else {
+                        "[Back] | Enlarge to select"
+                    };
+                    if hit(l.width, mouse.column, footer, "[Back]") {
+                        return Ok(None);
+                    }
+                    if hit(l.width, mouse.column, footer, "[Up]") {
+                        *selected = selected.saturating_sub(l.capacity);
+                    } else if hit(l.width, mouse.column, footer, "[Down]") {
+                        *selected = (*selected + l.capacity).min(labels.len() - 1);
+                    }
+                } else if let Some(index) = l.row(mouse.column, mouse.row, top, labels.len()) {
+                    *selected = index;
+                    if l.can_select(&labels[index]) {
+                        return Ok(Some(index));
+                    }
+                }
+            }
+            Event::Mouse(mouse) if mouse.modifiers == KeyModifiers::NONE => match mouse.kind {
+                MouseEventKind::ScrollUp => *selected = selected.saturating_sub(1),
+                MouseEventKind::ScrollDown => *selected = (*selected + 1).min(labels.len() - 1),
+                _ => (),
+            },
+            _ => (),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn geometry_keeps_detail_and_selection_separate() {
+        let wide = Layout::new(119, 26, 9, 40);
+        assert_eq!(wide.detail, Some((44, 1, 24)));
+        assert_eq!(wide.row(1, 5, 0, 9), Some(4));
+        assert_eq!(wide.row(45, 5, 0, 9), None);
+        let narrow = Layout::new(39, 6, 9, 40);
+        assert_eq!(narrow.detail, None);
+        assert_eq!(narrow.row(1, 4, 5, 9), Some(8));
+        assert_eq!(narrow.row(1, 5, 5, 9), None);
+        assert!(!narrow.can_select(&"x".repeat(40)));
+        assert!(!Layout::new(80, 2, 9, 40).can_select("Short"));
+    }
+}

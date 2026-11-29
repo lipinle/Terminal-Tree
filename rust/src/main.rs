@@ -21,6 +21,7 @@ use unicode_width::UnicodeWidthChar;
 #[cfg(feature = "native-ops")]
 mod addons_ui;
 mod app_settings;
+mod settings_ui;
 mod command_palette;
 mod dashboard;
 mod dashboard_frame;

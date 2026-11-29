@@ -26,7 +26,7 @@ impl State {
                 "Remove bookmark".into(),
                 "Cancel".into(),
             ];
-            match crate::choose("Bookmark actions", &actions)? {
+            match crate::settings_ui::choose("Bookmark actions", &actions, &[], &mut 0)? {
                 Some(0) if index > 0 => self.bookmarks.swap(index, index - 1),
                 Some(1) if index + 1 < self.bookmarks.len() => {
                     self.bookmarks.swap(index, index + 1)

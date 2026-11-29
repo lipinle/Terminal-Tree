@@ -128,12 +128,13 @@ impl State {
 
     pub(super) fn resize_panels(&mut self) -> std::io::Result<()> {
         let dividers = [Divider::Sidebar, Divider::Preview, Divider::Dual];
+        let mut selected = 0;
         loop {
             let labels: Vec<_> = dividers
                 .iter()
                 .map(|&d| format!("{}: {}", d.label(), d.value(&mut self.prefs)))
                 .collect();
-            let Some(index) = crate::choose_menu("Resize panels", &labels)? else {
+            let Some(index) = crate::settings_ui::choose("Resize panels", &labels, &[], &mut selected)? else {
                 return Ok(());
             };
             let divider = dividers[index];
@@ -143,7 +144,7 @@ impl State {
             let mut labels = vec![format!("Keep current: {current}")];
             labels.extend(values.iter().map(u16::to_string));
             let title = format!("{} | current {current}", divider.label());
-            if let Some(index) = crate::choose_menu(&title, &labels)? {
+            if let Some(index) = crate::settings_ui::choose(&title, &labels, &[], &mut 0)? {
                 if index > 0 {
                     divider.set(&mut self.prefs, values[index - 1]);
                     self.preview_key = None;
