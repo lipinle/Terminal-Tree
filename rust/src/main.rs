@@ -788,7 +788,7 @@ fn browse_with_layout(
                 }
                 if key.modifiers != KeyModifiers::NONE
                     && !(key.modifiers == KeyModifiers::SHIFT
-                        && matches!(key.code, KeyCode::Char(_)))
+                        && matches!(key.code, KeyCode::Char(c) if searching || c.is_ascii_uppercase() || c == '?'))
                     && !(key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('p'))
                 {
                     continue;
@@ -1061,7 +1061,7 @@ fn browse_with_layout(
                             #[cfg(feature = "native-ops")]
                             if let Some(w) = &mut workspace {
                                 if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                                    && mouse.modifiers.contains(KeyModifiers::CONTROL)
+                                    && mouse.modifiers == KeyModifiers::CONTROL
                                 {
                                     match w.operate(' ', &mut model) {
                                         Ok(msg) => message = msg,
@@ -1073,7 +1073,7 @@ fn browse_with_layout(
                                     continue;
                                 }
                                 if mouse.kind == MouseEventKind::Down(MouseButton::Right)
-                                    && mouse.modifiers.contains(KeyModifiers::SHIFT)
+                                    && mouse.modifiers == KeyModifiers::SHIFT
                                 {
                                     match actions_menu(w, &mut model) {
                                         Ok(Some(msg)) => message = msg,
@@ -1086,7 +1086,9 @@ fn browse_with_layout(
                                     continue;
                                 }
                             }
-                            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                                && mouse.modifiers == KeyModifiers::NONE
+                            {
                                 model.enter()
                             } else {
                                 Ok(())

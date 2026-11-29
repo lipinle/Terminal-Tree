@@ -300,7 +300,7 @@ impl State {
             }
         }
         if let Event::Mouse(mouse) = &event {
-            if !self.dual && mouse.modifiers.contains(KeyModifiers::CONTROL) {
+            if !self.dual && mouse.modifiers == KeyModifiers::CONTROL {
                 match mouse.kind {
                     MouseEventKind::ScrollUp => {
                         self.zoom = (self.zoom + 1).min(3);
@@ -483,7 +483,10 @@ impl State {
                         self.close_tab(model)?;
                         return Ok(None);
                     }
-                    KeyCode::Tab | KeyCode::BackTab => {
+                    KeyCode::Tab | KeyCode::BackTab
+                        if k.modifiers == KeyModifiers::CONTROL
+                            || k.modifiers == (KeyModifiers::CONTROL | KeyModifiers::SHIFT) =>
+                    {
                         let n = self.tabs.len();
                         let index = if k.modifiers.contains(KeyModifiers::SHIFT)
                             || k.code == KeyCode::BackTab
@@ -1213,7 +1216,9 @@ impl State {
             match mouse.kind {
                 MouseEventKind::ScrollUp => self.move_side(false),
                 MouseEventKind::ScrollDown => self.move_side(true),
-                MouseEventKind::Down(MouseButton::Left) => {
+                MouseEventKind::Down(MouseButton::Left)
+                    if mouse.modifiers == KeyModifiers::NONE =>
+                {
                     let i = self.side_top + usize::from(mouse.row - 4);
                     if self.places.get(i).is_some_and(|p| p.1.is_some()) {
                         self.side_cursor = i;
@@ -1322,6 +1327,23 @@ impl State {
             };
             self.side_focus = false;
             return Ok(mapped.map(|code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE))));
+        }
+        // Modal and state-changing actions are press-only, including aliases
+        // that would otherwise turn a repeated input into a fresh key press.
+        if key.kind == KeyEventKind::Repeat
+            && !matches!(
+                code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+            )
+        {
+            return Ok(None);
+        }
+        let supported = key.modifiers == KeyModifiers::NONE
+            || (key.modifiers == KeyModifiers::SHIFT
+                && (matches!(code, KeyCode::F(8) | KeyCode::F(10) | KeyCode::BackTab)
+                    || matches!(code, KeyCode::Char(c) if c.is_ascii_uppercase() || c == '?')));
+        if !supported {
+            return Ok(None);
         }
         if code == KeyCode::F(10) && key.kind == KeyEventKind::Press {
             self.side_focus = false;
@@ -1575,6 +1597,61 @@ mod tests {
                 .handle_key_input(release, &mut model, l, true)
                 .unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn modal_aliases_and_view_toggles_require_intended_key_presses() {
+        let f = Fixture::new();
+        let mut model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        let l = Layout::new(120, 26, true);
+        let preview = state.preview_enabled;
+        for code in [
+            KeyCode::F(4),
+            KeyCode::F(5),
+            KeyCode::F(8),
+            KeyCode::F(9),
+            KeyCode::F(10),
+            KeyCode::Tab,
+            KeyCode::Backspace,
+            KeyCode::Char('B'),
+            KeyCode::Char('D'),
+        ] {
+            let key = KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat);
+            assert_eq!(
+                state.handle_key_input(key, &mut model, l, true).unwrap(),
+                None
+            );
+        }
+        for code in [
+            KeyCode::F(4),
+            KeyCode::F(5),
+            KeyCode::F(9),
+            KeyCode::Tab,
+            KeyCode::Backspace,
+            KeyCode::Char('x'),
+        ] {
+            let key = KeyEvent::new(code, KeyModifiers::SHIFT);
+            assert_eq!(
+                state.handle_key_input(key, &mut model, l, true).unwrap(),
+                None
+            );
+        }
+        assert_eq!(state.preview_enabled, preview);
+        assert!(!state.side_focus);
+        let key = KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE);
+        assert_eq!(
+            state.handle_key_input(key, &mut model, l, true).unwrap(),
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::F(6),
+                KeyModifiers::NONE
+            )))
+        );
+        let key = KeyEvent::new(KeyCode::Char('D'), KeyModifiers::SHIFT);
+        assert_eq!(
+            state.handle_key_input(key, &mut model, l, true).unwrap(),
+            Some(Event::Key(key))
         );
     }
 
