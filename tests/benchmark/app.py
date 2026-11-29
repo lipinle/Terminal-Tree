@@ -215,6 +215,22 @@ def main(binary):
                 ])
         assert (work / "source").read_text() == "preserve me"
         assert (work / "new-folder").is_dir()
+        mouse_work = root / "mouse-text-work"
+        mouse_journal = root / "mouse-text-journal"
+        mouse_work.mkdir(mode=0o700)
+        mouse_journal.mkdir(mode=0o700)
+        mouse_data = mouse_work / ".data"
+        mouse_data.mkdir(mode=0o700)
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"n", b"[Keys]"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;2;5M", b"a_"),
+                    (b"\x1b[<0;11;5M", b"ab_"),
+                    (b"\x1b[<0;2;3M", b"Create item"),
+                    (b"\x1b[<0;2;26M", b"Created"),
+                ])
+        assert (mouse_work / "ab").is_dir()
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
                     (b"\x1b[19~", b"Dual Pane | Active: Left"),

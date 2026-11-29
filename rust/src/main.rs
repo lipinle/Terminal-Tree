@@ -31,6 +31,7 @@ mod file_icons;
 mod git_ui;
 mod help;
 mod line_edit;
+mod mouse_keyboard;
 #[cfg(feature = "native-ops")]
 mod native_graphics;
 mod panes_ui;

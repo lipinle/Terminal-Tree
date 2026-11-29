@@ -2,7 +2,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use unicode_width::UnicodeWidthStr;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct LineEdit {
     text: String,
     cursor: usize,

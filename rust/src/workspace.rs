@@ -56,7 +56,7 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     lines
 }
 pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
-    const BUTTONS: &str = "[Cancel] [Clear] [OK]";
+    const BUTTONS: &str = "[Cancel] [Clear] [Keys] [OK]";
     let mut input = crate::line_edit::LineEdit::default();
     loop {
         let (w, h) = terminal::size()?;
@@ -100,6 +100,10 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                 {
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Cancel]") {
                         return Ok(None);
+                    }
+                    if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Keys]") {
+                        return Ok(crate::mouse_keyboard::edit(&input, label, 4096)?
+                            .map(crate::line_edit::LineEdit::into_string));
                     }
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Clear]") {
                         input.clear();

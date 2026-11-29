@@ -21,7 +21,7 @@ fn matches(label: &str, query: &str) -> bool {
 }
 
 pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
-    const FOOTER: &str = "[Back] [Up] [Down] | Enter/Right run | Esc/Left back";
+    const FOOTER: &str = "[Back] [Up] [Down] [Keys] | Enter/Right run | Esc/Left back";
     let mut query = String::new();
     let mut selected = 0usize;
     let mut top = 0usize;
@@ -131,6 +131,15 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                 MouseEventKind::Down(MouseButton::Left) if h >= 4 && mouse.row == h - 1 => {
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
                         return Ok(None);
+                    }
+                    if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Keys]") {
+                        let original = crate::line_edit::LineEdit::new(query.clone());
+                        if let Some(edit) = crate::mouse_keyboard::edit(&original, "Command search", 128)? {
+                            query = edit.as_str().to_owned();
+                            selected = 0;
+                            top = 0;
+                        }
+                        continue;
                     }
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
                         selected = selected.saturating_sub(capacity);

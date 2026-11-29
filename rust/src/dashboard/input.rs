@@ -176,6 +176,25 @@ impl State {
                 if mouse.row == row && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                     let footer = self.controls(searching, writable);
                     let width = usize::from(l.width);
+                    if crate::dialog_controls::hit(width, mouse.column, footer, "[Keys]") {
+                        if searching {
+                            let original = crate::line_edit::LineEdit::new(model.query.clone());
+                            if let Some(edit) = crate::mouse_keyboard::edit(&original, "Filter", 4096)? {
+                                model.set_view(
+                                    model.hidden,
+                                    model.order,
+                                    model.kind_filter,
+                                    edit.as_str().to_owned(),
+                                )?;
+                            }
+                        } else if let Some(original) = &self.location {
+                            if let Some(edit) = crate::mouse_keyboard::edit(original, "Location", 4096)? {
+                                self.location = Some(edit);
+                            }
+                        }
+                        self.frame_cache.invalidate();
+                        return Ok(None);
+                    }
                     let code =
                         if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
                             Some(KeyCode::Esc)

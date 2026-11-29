@@ -100,10 +100,10 @@ impl State {
 
     pub(super) fn controls(&self, searching: bool, _writable: bool) -> &'static str {
         if searching {
-            return "Filter: type text | [Accept] [Cancel] | Enter/Esc";
+            return "Filter: type text | [Accept] [Cancel] [Keys] | Enter/Esc";
         }
         if self.location.is_some() {
-            return "Location: type path | [Go] [Cancel] | Enter/Esc";
+            return "Location: type path | [Go] [Cancel] [Keys] | Enter/Esc";
         }
         if self.menu_focused {
             return "MENU ACTIVE | Right/Enter open | Down/Left return to files";
