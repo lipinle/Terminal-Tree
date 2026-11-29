@@ -424,7 +424,7 @@ impl State {
                 && matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat)
             {
                 match k.code {
-                    KeyCode::Char('l') if !self.dual => {
+                    KeyCode::Char('l') if !self.dual && k.kind == KeyEventKind::Press => {
                         self.start_location(model);
                         return Ok(None);
                     }
@@ -1574,6 +1574,47 @@ mod tests {
         assert_eq!(state.preview_scroll, 50 - l.capacity());
         assert!(state.preview_keys(key(KeyCode::Left), l));
         assert!(!state.preview_focused);
+    }
+
+    #[test]
+    fn expanded_tree_ignores_repeated_commands_and_modified_clicks() {
+        let f = Fixture::new();
+        let folder = f.0.join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("leaf"), b"preserved").unwrap();
+        let mut model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        let l = Layout::new(120, 26, true);
+        state.expand_current(&model).unwrap();
+        assert!(state.expanded_tree.is_some());
+        for code in [
+            KeyCode::Enter,
+            KeyCode::Esc,
+            KeyCode::Right,
+            KeyCode::Left,
+            KeyCode::F(8),
+            KeyCode::Char('q'),
+        ] {
+            let key = Event::Key(KeyEvent::new_with_kind(
+                code,
+                KeyModifiers::NONE,
+                KeyEventKind::Repeat,
+            ));
+            assert!(state.expanded_input(&key, &mut model, l).unwrap());
+            assert!(state.expanded_tree.is_some());
+            assert_eq!(model.directory, f.0);
+        }
+        let click = Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 1,
+            modifiers: KeyModifiers::ALT,
+        });
+        assert!(state.expanded_input(&click, &mut model, l).unwrap());
+        assert!(state.expanded_tree.is_some());
+        let key = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert!(state.expanded_input(&key, &mut model, l).unwrap());
+        assert_eq!(std::fs::read(folder.join("leaf")).unwrap(), b"preserved");
     }
 
     #[test]

@@ -135,6 +135,19 @@ impl State {
             return Ok(false);
         };
         let cells = Cells::new(l.end() - l.first(), l.capacity(), View::Tree, self.zoom);
+        // Holding Enter, Escape or a command key must not transition from a
+        // read-only tree inspection into ordinary file actions repeatedly.
+        if let Event::Key(key) = event {
+            if key.kind == KeyEventKind::Repeat
+                && (key.modifiers != KeyModifiers::NONE
+                    || !matches!(
+                        key.code,
+                        KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+                    ))
+            {
+                return Ok(true);
+            }
+        }
         match event {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if k.modifiers == KeyModifiers::NONE {
@@ -178,7 +191,10 @@ impl State {
                     return Err(io::Error::other("Tree inspection: Enter a folder or select a file in its parent before writing"));
                 }
             }
-            Event::Mouse(mouse) if l.file_row(mouse.column, mouse.row).is_some() => {
+            Event::Mouse(mouse)
+                if mouse.modifiers == KeyModifiers::NONE
+                    && l.file_row(mouse.column, mouse.row).is_some() =>
+            {
                 match mouse.kind {
                     MouseEventKind::ScrollUp => tree.shift(-1),
                     MouseEventKind::ScrollDown => tree.shift(1),
@@ -221,7 +237,10 @@ impl State {
                     _ => (),
                 }
             }
-            Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
+            Event::Mouse(mouse)
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE =>
+            {
                 if mouse.row == 0 {
                     return Err(io::Error::other(
                         "Tree inspection: Esc returns to ordinary file actions",
