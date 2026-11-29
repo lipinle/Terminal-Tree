@@ -25,12 +25,12 @@ mod command_palette;
 mod dashboard;
 mod dashboard_frame;
 mod dialog_controls;
-mod line_edit;
 mod edition;
 mod file_icons;
 #[cfg(feature = "native-ops")]
 mod git_ui;
 mod help;
+mod line_edit;
 #[cfg(feature = "native-ops")]
 mod native_graphics;
 mod panes_ui;

@@ -47,7 +47,10 @@ impl LineEdit {
             self.clear();
             return;
         }
-        if key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+        if key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
             return;
         }
         match key.code {
@@ -88,7 +91,11 @@ impl LineEdit {
             start = index + c.len_utf8();
             cells = cells.saturating_sub(unicode_width::UnicodeWidthChar::width(c).unwrap_or(0));
         }
-        let marker = if self.cursor == self.text.len() { "_" } else { "│" };
+        let marker = if self.cursor == self.text.len() {
+            "_"
+        } else {
+            "│"
+        };
         crate::clip(&format!("{}{marker}{after}", &before[start..]), width)
     }
 }

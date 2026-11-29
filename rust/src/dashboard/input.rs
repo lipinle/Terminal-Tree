@@ -1219,7 +1219,10 @@ mod tests {
         state.location = Some(crate::line_edit::LineEdit::default());
         let key = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
         assert!(state.handle_location_input(&key, &mut model, l).unwrap());
-        assert_eq!(state.location.as_ref().map(|input| input.as_str()), Some("q"));
+        assert_eq!(
+            state.location.as_ref().map(|input| input.as_str()),
+            Some("q")
+        );
         let cancel = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(state.handle_location_input(&cancel, &mut model, l).unwrap());
         assert!(state.location.is_none());

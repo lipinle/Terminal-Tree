@@ -111,7 +111,9 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             return Ok(None);
         }
         match k.code {
-            KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(input.into_string())),
+            KeyCode::Enter if k.kind == KeyEventKind::Press => {
+                return Ok(Some(input.into_string()))
+            }
             _ => input.edit(k, 4096),
         }
     }
