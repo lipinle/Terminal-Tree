@@ -2,11 +2,10 @@
 # Build an isolated RAM-only Linux guest. No physical disks or host directories
 # are passed through to the VM.
 set -euo pipefail
-if [[ $# != 2 && $# != 3 ]]; then echo "Usage: $0 KERNEL_VERSION OUTPUT_INITRAMFS [RUST_PROBE]" >&2; exit 2; fi
+if [[ $# != 3 ]]; then echo "Usage: $0 KERNEL_VERSION OUTPUT_INITRAMFS RUST_PROBE" >&2; exit 2; fi
 version=$1
 output=$(realpath -m "$2")
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
 root=$(mktemp -d)
 # The guest root itself must be traversable by the unprivileged native probe.
 chmod 755 "$root"
@@ -28,10 +27,8 @@ py=/usr/bin/python3
 pylib=$("$py" -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
 copy_binary "$py" usr/bin/python3
 copy_binary /usr/bin/cp usr/bin/cp
-if [[ $# == 3 ]]; then
-    copy_binary "$(realpath "$3")" tt/tt-crash-probe
-    copy_binary /usr/bin/date usr/bin/date
-fi
+copy_binary "$(realpath "$3")" tt/tt-crash-probe
+copy_binary /usr/bin/date usr/bin/date
 cp -aL "$pylib" "$root/usr/lib/"
 while IFS= read -r -d '' lib; do
     copy_binary "$lib" "${lib#/}"
@@ -57,7 +54,6 @@ for mod in virtio_pci virtio_blk ext4; do
 done
 install -m 755 "$here/guest-init.sh" "$root/tt/init"
 install -m 644 "$here/guest.py" "$root/tt/guest.py"
-install -m 644 "${TT_PYTHON_REFERENCE:-$repo/legacy/python/src}/tree.py" "$root/tt/tree.py"
 printf 'root:x:0:0:root:/root:/tt/bin/sh\n' > "$root/etc/passwd"
 printf 'root:x:0:\n' > "$root/etc/group"
 mkdir -p "$(dirname "$output")"

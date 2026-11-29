@@ -85,6 +85,10 @@ jobs:
         run: |
           cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --test external_tools -- --ignored
           cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --lib git_manager::tests::local_workflow -- --ignored
+      - name: Test independent scan and crash verification oracles
+        run: |
+          python3 tests/benchmark/parity.py --binary rust/target/debug/terminal-tree
+          python3 tests/crash/test_oracle.py
       - name: Exercise application shell through PTY
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree

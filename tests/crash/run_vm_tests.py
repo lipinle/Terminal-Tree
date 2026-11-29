@@ -35,7 +35,7 @@ PERSONAL_CASES = (
 )
 
 
-def boot(kernel, initrd, disk, case, phase, log, timeout, engine="python", fixture="file"):
+def boot(kernel, initrd, disk, case, phase, log, timeout, engine="rust", fixture="file"):
     expected = ("TT_CUT_READY " if phase == "execute" else "TT_PASS ") + case
     args = [
         "qemu-system-x86_64", "-machine", "q35", "-accel", "tcg",
@@ -86,17 +86,13 @@ def main():
     parser.add_argument("--initrd", required=True, type=Path)
     parser.add_argument("--logs", required=True, type=Path)
     parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument("--engine", choices=("python", "rust"), default="python")
+    parser.add_argument("--engine", choices=("rust",), default="rust")
     parser.add_argument("--fixture", choices=("file", "tree"), action="append")
     parser.add_argument("--case", choices=CASES + PERSONAL_CASES, action="append")
     args = parser.parse_args()
     args.logs.mkdir(parents=True, exist_ok=True)
-    cases = args.case or (CASES + PERSONAL_CASES if args.engine == "rust" else CASES)
-    if args.engine == "python" and any(case in PERSONAL_CASES for case in cases):
-        parser.error("personal Trash cases are Rust-only")
-    fixtures = args.fixture or (("file", "tree") if args.engine == "rust" else ("file",))
-    if args.engine == "python" and fixtures != ("file",) and fixtures != ["file"]:
-        parser.error("tree fixture is Rust-only")
+    cases = args.case or (CASES + PERSONAL_CASES)
+    fixtures = args.fixture or ("file", "tree")
     for fixture in fixtures:
       for case in cases:
         with tempfile.TemporaryDirectory(prefix="tt-crash-") as temp:
