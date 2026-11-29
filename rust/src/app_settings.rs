@@ -380,4 +380,18 @@ mod tests {
         broken["preview_percent"] = serde_json::json!(99);
         assert!(Preferences::decode(&broken).is_err());
     }
+    #[cfg(feature = "native-ops")]
+    #[test]
+    fn legacy_terminal_preferences_are_ignored_and_not_written() {
+        let p = Preferences::default();
+        let mut value = p.encode(Style::Ascii, true, "Tree", 1);
+        value["terminal_visible"] = serde_json::json!(true);
+        value["terminal_percent"] = serde_json::json!(45);
+        let (q, icons, preview, view, zoom) = Preferences::decode(&value).unwrap();
+        let saved = q.encode(icons, preview, &view, zoom);
+        assert!(saved.get("terminal_visible").is_none());
+        assert!(saved.get("terminal_percent").is_none());
+        assert_eq!(saved["sidebar_width"], value["sidebar_width"]);
+    }
+
 }

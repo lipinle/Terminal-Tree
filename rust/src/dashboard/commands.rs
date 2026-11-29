@@ -238,6 +238,9 @@ mod tests {
                 writable && cfg!(feature = "paranoid-preview")
             );
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
+            for key in ['h', 'm', 's', 't'] {
+                assert!(!bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)));
+            }
             for key in ['e', 'z'] {
                 assert_eq!(
                     bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)),

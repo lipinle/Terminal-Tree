@@ -4,26 +4,26 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 
 | Gate | Evidence and scope |
 | --- | --- |
-| Input parity | Command registry, native/portable PTY tests, real GNOME Terminal smoke in Xvfb. Audit every menu action independently using mouse, shortcut and arrows + Enter/Esc; raw foreground PTY applications are outside this guarantee. |
+| Input parity | Command registry, native/portable PTY tests, real GNOME Terminal smoke in Xvfb. Audit every menu action independently using mouse, shortcut and arrows + Enter/Esc. |
 | Security | Review scoped and personal path policy, journal identity, symlink and mount boundaries, no-replace publishing, modified/repeated input, external-tool trust and installer ownership. Existing tests are necessary but not a comprehensive independent audit. |
 | Recovery | Preserve the 52 existing virtual cuts; add 18 archive cuts (file/tree) and 7 retained-move cuts across two separate ext4 disks. Require original archive or source evidence, verified destination, journal state and unrelated sentinels after abrupt QEMU death and reboot. |
 | Linux Mint | Manual native Cinnamon/X11 test on a supported Mint machine; Xvfb/Ubuntu is not a substitute. Use disposable files, never a production journal. |
 | Installation | Existing manifest, refusal, side-by-side update and uninstall tests; verify stable archive and preserve it while testing the new installation. Roll back by invoking the old executable; do not overwrite old files or automatically migrate existing settings. |
 | Documentation | Main source instructions and explicit boundaries, no obsolete branch checkout. |
-| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 27 original jobs plus the separate exact-SHA parser fuzz job must pass; no release from an alpha version. |
+| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 27 retained jobs must pass; no release from an alpha version. |
 
 ## Manual Linux Mint checklist
 
 1. Record Mint, kernel, filesystem, terminal and executable versions. Keep the working 3.0.0 installation and an independent backup.
 2. Build with native-ops and install into a fresh private directory. Launch with a separate TT_APP_CONFIG_DIR and a disposable workspace.
 3. Independently navigate, filter, sort, mark, copy, rename, move, trash and restore test files by mouse, shortcuts and arrows/Enter/Esc. Cancel each destructive review once. Verify source/destination bytes and unrelated sentinel.
-4. Resize terminal, use dialogs, switch focus and exercise the guided terminal. Verify external GUI opening remains explicit; test raw Bash separately. Check Thai and long/raw filenames.
+4. Resize terminal, use dialogs and switch file/sidebar/preview focus. Verify external GUI opening remains explicit; test external Bash integration separately. Check Thai and long/raw filenames.
 5. Test no helper, optional preview fallback, and shell integration. Exit and check the shell and old installation remain unchanged.
 6. Switch back to the old binary without deleting it; uninstall only the new managed installation and verify the old binary, settings and sentinel still exist.
 
 ## Release process
 
-Push the candidate to a release-candidate/* branch. Review every required workflow, including parser fuzz validation, on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
+Push the candidate to a release-candidate/* branch. Review every required workflow on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
 
 Keep optional graphics source-only until the separate redistribution audit. Never interpret a passing test matrix as a guarantee against arbitrary concurrent same-user processes or hardware failure. Do not publish solely because a workflow completed.
 
@@ -108,3 +108,5 @@ The e43e28c fuzz job 141448241689 successfully resolved metadata with --locked a
 The 5964c42 development job 141449940361 reached the third pinned-warning PTY case and failed waiting for the refusal message at six rows. Its raw output shows the review had already returned to the compact dashboard, whose status line is hidden at that height. The follow-up waits for the dashboard menu at the narrow geometry, then restores normal dimensions and requires the actual full refusal message. Existing file, metadata, sentinel and journal assertions are unchanged. This is a test synchronization/visibility correction, not a weakened review or a proven runtime pass. The first two cases completed before the third failed; all three must pass together on the new SHA.
 
 For rapid local feedback, `python3 tests/benchmark/app.py /path/to/terminal-tree --resize-only --repeat 5` runs the 19 existing geometry regression cases five times without starting the other application tests. The default invocation still runs the complete suite and remains the CI entry point. Use a disposable non-root environment. A local mirrored focused harness exercised all 19 sequences and fixture checks five times (95/95) against the checksum-verified Standard release binary of 5964c42, whose production files are identical to this test-only batch. This is not a new source build, execution of the entire original app.py, debug coverage, or CI evidence for this commit. Full exact-SHA release gates remain unchanged.
+
+The embedded-terminal retirement removes the shell panel, PTY child engine, shell screen parser and its dedicated scroll benchmark/fuzz workspace from both editions. Historical evidence above refers to the old candidate only. Retain the 27 file-manager quality, runtime, filesystem, recovery and desktop jobs and every applicable file-manager PTY regression; release preflight still verifies all required jobs on the exact SHA. Legacy preferences are read without using removed terminal keys. External Bash navigation and companion tools remain supported. New build and regression results pending.

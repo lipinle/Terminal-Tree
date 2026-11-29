@@ -991,28 +991,6 @@ def main(binary):
             (b"\r", b"Tree View"),
             (b"\x14", b"[2 "),
             (b"\x17", b"[1 "),
-            (b"\x1bt", b"Terminal / Bash *"),
-            (b"printf panel-smoke\\\\n; pwd\r", b"exit status: 0"),
-            (b"\x1b", b"Terminal / Bash |"),
-            (b"\x1bh", b"Tree View"),
-            (b"\x1bh", b"Terminal / Bash |"),
-            (b"\x1b[<0;64;1M", b"[Terminal +]"),
-            (b"\x1b[<0;64;1M", b"[Terminal -]"),
-            (b"\x1bs", b"Interactive shell uses OS permissions"),
-            (b"\x1b[B\r", b"Terminal / PTY *"),
-            (b"export TT_UI=kept; cd /\r", b"tt$"),
-            (b"printf '%s:%s\\n' \"$TT_UI\" \"$PWD\"\r", b"kept:/"),
-            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
-            (b"\x1b[<0;104;17M", b"Terminal / PTY *"),
-            (b"printf '%s\\n' \"$TT_UI\"\r", b"kept"),
-            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
-            (b"\x1bm", b"Terminal controls"),
-            (b"\r", b"Insert terminal text:"),
-            (b"printf 'guided:%s\\n' \"$TT_UI\"\r", b"Terminal / PTY |"),
-            (b"\x1bm", b"Terminal controls"),
-            (b"\x1b[B\r", b"guided:kept"),
-            (b"\x1bs", b"Close interactive shell?"),
-            (b"\x1b[B\r", b"Terminal / Bash |"),
         ])
         session(binary, ["--browse", str(root)], root, b"Rust / read-only", [
             (b"\x1b[A", b"Browse actions"),
@@ -1087,14 +1065,6 @@ def main(binary):
             (b"\x1b[<0;2;2M", b"current 12"),
             (b"\x1b[<0;2;3M", b"Sidebar width (columns): 13"),
             (b"\x1b", b"Tree View"),
-        ])
-        # At 120x26 the sidebar is 19 cells; the console begins at x=20,
-        # y=16 and ends above the three-line global status strip.
-        session(binary, ["--app", str(root)], root, b"Terminal / Bash |", [
-            (b"\x1b[<0;22;17M",b"[Terminal +]"),
-            (b"\x1bh",b"Terminal / Bash |"),
-            (b"\x1b[<0;21;18M",b"Terminal / Bash *"),
-            (b"\x1b",b"Terminal / Bash |"),
         ])
         session(binary, ["--app", str(root)], root, b"Modified (UTC)", [
             (b"\x14",b"[2 "),

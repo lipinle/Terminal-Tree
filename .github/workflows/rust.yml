@@ -83,19 +83,6 @@ jobs:
           sha256sum -c SHA256SUMS
           cd "$GITHUB_WORKSPACE"
           TT_TEST_STABLE_ARCHIVE="$RUNNER_TEMP/tt-stable-archive/terminal-tree-3.0.0-linux-x86_64.tar.gz" python3 tests/benchmark/install_preview.py
-      - name: Compare virtual terminal scroll timing on the same runner
-        run: |
-          set -euo pipefail
-          baseline="$RUNNER_TEMP/tt-scroll-baseline"
-          git fetch --no-tags --depth=1 origin e300138203b49ba77ce67cb8b7457ea6f23df893
-          git worktree add --detach "$baseline" FETCH_HEAD
-          trap 'git worktree remove --force "$baseline"' EXIT
-          cp rust/src/shell_text_validation.rs "$baseline/rust/src/"
-          printf '\n#[cfg(test)]\n#[path = "shell_text_validation.rs"]\nmod validation;\n' >> "$baseline/rust/src/shell_text.rs"
-          echo 'TT_SCROLL_BASELINE e300138'
-          cargo test --locked --release --manifest-path "$baseline/rust/Cargo.toml" --features native-ops --bin terminal-tree scroll_flood_benchmark -- --ignored --nocapture
-          echo "TT_SCROLL_CANDIDATE $GITHUB_SHA"
-          cargo test --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree scroll_flood_benchmark -- --ignored --nocapture
       - name: Measure native scan and startup
         run: |
           python3 tests/benchmark/scan.py --binary rust/target/release/terminal-tree

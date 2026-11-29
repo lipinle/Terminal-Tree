@@ -31,11 +31,11 @@ The Rust edition is the actively developed product; legacy Python editions are h
 | Clickable sidebar and bookmarks | Scoped copy, move and rename | File-type icons and colors |
 | Tabs and clickable breadcrumbs | File and folder creation | Resizable panels and layout zoom |
 | Text, Markdown, image and PDF preview | Git manager and archive inspection | Custom navigation shortcuts |
-| Search and command palette | Built-in Bash panel | Custom icon mappings |
+| Search and command palette | External companion tools | Custom icon mappings |
 
 Session and application preferences can be saved through Settings.
 
-Image/PDF previews require optional helpers. The embedded Bash panel supports ANSI colors, bold text, progress-line updates and basic cursor movement/erasing. It is experimental; alternate-screen rendering, scroll regions and basic editing controls are available in the PTY. Full-screen terminal programs are not yet certified; the shell still defaults to TERM=dumb.
+Image/PDF previews require optional helpers. Terminal Tree is a file manager, not a terminal emulator. Use a separate terminal tab for Bash commands.
 
 <a id="system-requirements"></a>
 
@@ -134,7 +134,7 @@ cargo build --locked --release --manifest-path rust/Cargo.toml --no-default-feat
 .\rust\target\release\terminal-tree.exe --app $HOME
 ~~~
 
-Native file writes, the Bash panel and Linux-only add-ons are unavailable. The portable Windows build is read-only; the exact release candidate must pass Windows CI before publication.
+Native file writes and Linux-only add-ons are unavailable. The portable Windows build is read-only; the exact release candidate must pass Windows CI before publication.
 
 <a id="update-and-uninstall"></a>
 
@@ -169,7 +169,7 @@ The script removes only the verified, managed installation files. It leaves the 
 
 ## 🚀 Getting started
 
-The UX preview opens in Tree view. Use the toolbar to switch views, click folders in Places, and select a file to preview it. Drag panel dividers to resize them. The sidebar extends alongside the bottom Bash panel; the global status bar stays at the bottom. Open **Settings** to customize the layout and save preferences.
+The UX preview opens in Tree view. Use the toolbar to switch views, click folders in Places, and select a file to preview it. Drag panel dividers to resize them. The file view uses the available height above the status bar. Open **Settings** to customize the layout and save preferences.
 
 ### File operations
 
@@ -184,7 +184,7 @@ mkdir -m 700 "$demo/work" "$demo/journal" "$demo/work/data"
 
 Review the displayed paths before confirming an operation. Opening a writable workspace checks its private journal and displays pending entries, including source, destination and staging paths. Pending does not prove failure or that an original remains at its initial path. No automatic recovery or cleanup is performed.
 
-Standard retains verified, synced, no-replace transfers and original retention for supported cross-device moves. Advanced journal classification and explicit retained recovery copy are compiled only with `native-ops,paranoid-preview`; the journal format remains shared. The Paranoid preview is not a separate certified release. The journal is not a backup. Bash and Git commands use ordinary OS permissions outside the file-operation journal. Start with disposable files and keep independent backups.
+Standard retains verified, synced, no-replace transfers and original retention for supported cross-device moves. Advanced journal classification and explicit retained recovery copy are compiled only with `native-ops,paranoid-preview`; the journal format remains shared. The Paranoid preview is not a separate certified release. The journal is not a backup. External Bash and Git commands use ordinary OS permissions outside the file-operation journal. Start with disposable files and keep independent backups.
 
 <a id="shortcuts"></a>
 
@@ -201,17 +201,14 @@ Standard retains verified, synced, no-replace transfers and original retention f
 | F9 | Toggle preview panel |
 | Alt+P | Switch Auto / Info / Hex preview |
 | Alt+V | Open expanded visual preview |
-| Alt+T / Alt+H | Focus / show or hide terminal panel |
-| Alt+M | Guided terminal controls (without taking raw shell focus) |
 | F10 / Shift+F10 | Menu / context menu |
 | Ctrl+O / Ctrl+R | Focus panel / resize panels |
 | Alt+= / Alt+- | Zoom in / out in single-pane views |
-| Alt+S | Start or close persistent Bash session |
 | Alt+G / Ctrl+P | Git manager / companion tools |
 | Ctrl+K / Ctrl+, | Command palette / settings |
 | F1 / q | Help / exit |
 
-Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs. At the first row, Up opens or focuses the menu; use arrows and Enter to choose actions. Text prompts offer [Keys] or Up to open the on-screen keyboard. Guided terminal controls cover common shell keys; a raw interactive shell is not certified for mouse-only or arrow-only operation.
+Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs. At the first row, Up opens or focuses the menu; use arrows and Enter to choose actions. Text prompts offer [Keys] or Up to open the on-screen keyboard.
 
 See [release acceptance checks](tests/P0-ACCEPTANCE.md) for remaining validation gates.
 
