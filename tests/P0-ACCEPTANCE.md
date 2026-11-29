@@ -4,13 +4,13 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 
 | Gate | Evidence and scope |
 | --- | --- |
-| Input parity | Command registry, native/portable PTY tests, real Kitty/Ghostty primary and GNOME Terminal compatibility smoke in Xvfb. Audit every menu action independently using mouse, shortcut and arrows + Enter/Esc. |
+| Input parity | Command registry, native/portable PTY tests, real Kitty/Ghostty/WezTerm primary and GNOME Terminal compatibility smoke in Xvfb. Audit every menu action independently using mouse, shortcut and arrows + Enter/Esc. |
 | Security | Review scoped and personal path policy, journal identity, symlink and mount boundaries, no-replace publishing, modified/repeated input, external-tool trust and installer ownership. Existing tests are necessary but not a comprehensive independent audit. |
 | Recovery | Preserve the 52 existing virtual cuts; add 18 archive cuts (file/tree) and 7 retained-move cuts across two separate ext4 disks. Require original archive or source evidence, verified destination, journal state and unrelated sentinels after abrupt QEMU death and reboot. |
 | Linux Mint | Manual native Cinnamon/X11 test on a supported Mint machine; Xvfb/Ubuntu is not a substitute. Use disposable files, never a production journal. |
 | Installation | Existing manifest, refusal, side-by-side update and uninstall tests; verify stable archive and preserve it while testing the new installation. Roll back by invoking the old executable; do not overwrite old files or automatically migrate existing settings. |
 | Documentation | Main source instructions and explicit boundaries, no obsolete branch checkout. |
-| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 28 retained jobs (including primary Kitty/Ghostty desktop smoke) must pass; no release from an alpha version. |
+| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 28 retained jobs (including primary Kitty/Ghostty/WezTerm desktop smoke) must pass; no release from an alpha version. |
 
 ## Manual Linux Mint checklist
 
@@ -120,3 +120,5 @@ Dashboard layout follow-up uses the Nemo reference for organization without chan
 Tree hierarchy follow-up: cache sibling/ancestor continuation bits after bounded tree mutations, use shared root/nested branch markers, compact indentation and match mouse hit geometry to the actual branch at each depth. Right enters the first child of an already-expanded folder. Expanded descendants remain read-only; ordinary file actions require explicit navigation or exit from inspection. Add real fixture unit and PTY regressions; compilation/runtime validation pending.
 
 Primary emulator policy: Kitty and Ghostty are primary, GNOME remains a compatibility target. Add one Ubuntu 26.04 desktop job using actual distribution Kitty/Ghostty processes and captured PTY output, not a substituted emulator. Retain GNOME, Nemo/Yazi, all prior security and crash tests; exact SHA preflight requires 28 jobs. Ghostty distribution 1.3 tests navigation but cannot certify the 1.4 +new-tab action. Kitty tab requests require an existing permitted local Unix socket; no remote-control configuration changes. Native RGB visual placement, tab creation in primary emulators and real Mint remain open acceptance checks. No new test results yet.
+
+WezTerm joins Kitty and Ghostty at the same priority. Add native Kitty RGB auto-detection and explicit local-domain tab launch through a same-user Unix socket and numeric pane ID, with no shell or network fallback. The existing primary desktop job also runs a pinned, checksum-verified official WezTerm AppImage in Xvfb, testing navigation, resize, exit and tab working directory. Correct Kitty's prior CI oracle to identify the newly created tab by ID rather than per-tab focus. Keep exact-SHA gate at 28 jobs. Compilation, native graphics placement and desktop results pending.

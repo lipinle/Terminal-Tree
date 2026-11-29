@@ -18,6 +18,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends kitty ghostty xvfb xauth dbus-x11 xdotool fonts-dejavu-core libgl1-mesa-dri
           kitty --version
           ghostty +version
+      - name: Install pinned official WezTerm AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=20240203-110809-5046fc22
+          asset=WezTerm-$tag-Ubuntu20.04.AppImage
+          mkdir -p "$RUNNER_TEMP/wezterm"
+          cd "$RUNNER_TEMP/wezterm"
+          gh release download "$tag" --repo wezterm/wezterm --pattern "$asset" --pattern "$asset.sha256"
+          sha256sum -c "$asset.sha256"
+          chmod 755 "$asset"
+          "./$asset" --appimage-extract >/dev/null
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$PWD/squashfs-root/AppRun" > wezterm
+          sudo install -m 755 wezterm /usr/local/bin/wezterm
+          wezterm --version
       - name: Build candidate
         run: cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
       - name: Verify primary terminal navigation, resize and exit

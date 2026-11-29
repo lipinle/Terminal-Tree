@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Kitty/Ghostty desktop smoke, with transcript oracle; not a pixel test."""
+"""Real Kitty/Ghostty/WezTerm desktop smoke, with transcript oracle; not a pixel test."""
 import json
 import os
 from pathlib import Path
@@ -45,7 +45,8 @@ def smoke(binary, name):
                    XDG_DATA_HOME=str(base / "data"), XDG_STATE_HOME=str(base / "state"),
                    GDK_BACKEND="x11", LIBGL_ALWAYS_SOFTWARE="1", TT_GRAPHICS="auto")
         for key in ("TMUX", "STY", "KITTY_WINDOW_ID", "KITTY_LISTEN_ON",
-                    "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY"):
+                    "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY",
+                    "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET"):
             env.pop(key, None)
         socket = f"unix:{base / 'kitty.sock'}"
         if name == "kitty":
@@ -54,6 +55,15 @@ def smoke(binary, name):
                        "-o", "linux_display_server=x11",
                        "-o", "allow_remote_control=socket-only",
                        "--listen-on", socket, *runner]
+        elif name == "wezterm":
+            config = base / "wezterm.lua"
+            config.write_text(
+                'local wezterm = require("wezterm")\n'
+                'wezterm.on("format-window-title", function() return "' + title + '" end)\n'
+                'return {enable_wayland=false, front_end="Software"}\n'
+            )
+            command = ["wezterm", "--config-file", str(config), "start",
+                       "--always-new-process", "--", *runner]
         else:
             command = ["ghostty", "--gtk-single-instance=false", f"--title={title}",
                        "-e", *runner]
@@ -99,17 +109,39 @@ def smoke(binary, name):
                         return [tab for os_window in json.loads(remote("ls"))
                                 for tab in os_window["tabs"]]
 
-                    assert len(tabs()) == 1
+                    initial = tabs()
+                    assert len(initial) == 1
+                    initial_ids = {tab["id"] for tab in initial}
                     xdo("key", "--clearmodifiers", "ctrl+y")
                     opened = wait(lambda: tabs() if len(tabs()) == 2 else None,
                                   "Kitty external tab not created")
-                    children = [w for tab in opened for w in tab["windows"]
-                                if w.get("is_focused")]
+                    children = [w for tab in opened if tab["id"] not in initial_ids
+                                for w in tab["windows"]]
                     assert len(children) == 1
                     assert Path(children[0]["cwd"]) == fixture
                     remote("close-tab", "--match", f"window_id:{children[0]['id']}")
                     wait(lambda: len(tabs()) == 1, "Kitty external tab did not close")
                     print("TT_PRIMARY_KITTY_TAB current directory passed")
+                if name == "wezterm":
+                    # Use only the isolated GUI instance for the oracle.
+                    def panes():
+                        return json.loads(subprocess.check_output(
+                            ["wezterm", "--config-file", str(config), "cli", "list",
+                             "--format", "json"], env=env, text=True, timeout=5))
+
+                    initial = panes()
+                    assert len(initial) == 1
+                    xdo("key", "--clearmodifiers", "ctrl+y")
+                    opened = wait(lambda: panes() if len(panes()) == 2 else None,
+                                  "WezTerm external tab not created")
+                    child = next(p for p in opened if p["pane_id"] != initial[0]["pane_id"])
+                    from urllib.parse import unquote, urlparse
+                    assert Path(unquote(urlparse(child["cwd"]).path)) == fixture
+                    subprocess.check_call(
+                        ["wezterm", "--config-file", str(config), "cli", "kill-pane",
+                         "--pane-id", str(child["pane_id"])], env=env, timeout=5)
+                    wait(lambda: len(panes()) == 1, "WezTerm external tab did not close")
+                    print("TT_PRIMARY_WEZTERM_TAB current directory passed")
                 xdo("key", "--clearmodifiers", "q")
                 wait(status.exists, f"{name}: app did not exit")
                 assert status.read_text() == "0"
@@ -134,5 +166,5 @@ def smoke(binary, name):
 
 if __name__ == "__main__":
     binary = str(Path(sys.argv[1]).resolve())
-    for name in ("kitty", "ghostty"):
+    for name in ("kitty", "ghostty", "wezterm"):
         smoke(binary, name)

@@ -51,6 +51,7 @@ pub fn open_file(path: &Path) -> io::Result<Child> {
 enum DesktopTerminal {
     Kitty,
     Ghostty,
+    WezTerm,
     Gnome,
 }
 
@@ -58,6 +59,8 @@ enum DesktopTerminal {
 fn terminal_kind(term: &str, program: &str, kitty: bool) -> DesktopTerminal {
     if term == "xterm-ghostty" || program == "ghostty" {
         DesktopTerminal::Ghostty
+    } else if program == "WezTerm" || program == "wezterm" || term == "wezterm" {
+        DesktopTerminal::WezTerm
     } else if term == "xterm-kitty" && kitty {
         DesktopTerminal::Kitty
     } else {
@@ -70,6 +73,7 @@ fn terminal_program(kind: DesktopTerminal) -> io::Result<std::path::PathBuf> {
     let name = match kind {
         DesktopTerminal::Kitty => "kitty",
         DesktopTerminal::Ghostty => "ghostty",
+        DesktopTerminal::WezTerm => "wezterm",
         DesktopTerminal::Gnome => "gnome-terminal",
     };
     let mut candidates = vec![
@@ -115,6 +119,18 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
             "Kitty: use Ctrl+Shift+T, or configure a permitted local remote-control socket",
         ));
     }
+    let (socket, id) = if kind == DesktopTerminal::WezTerm {
+        let socket = env::var("WEZTERM_UNIX_SOCKET").unwrap_or_default();
+        let pane = env::var("WEZTERM_PANE").unwrap_or_default();
+        if pane.parse::<u32>().is_err() || !owned_unix_socket(Path::new(&socket)) {
+            return Err(io::Error::other(
+                "WezTerm: local socket or pane unavailable; use Ctrl+Shift+T",
+            ));
+        }
+        (socket, pane)
+    } else {
+        (socket, id)
+    };
     let status = terminal_tab_command(kind, &program, path, &socket, &id).status()?;
     if !status.success() {
         let hint = match kind {
@@ -124,6 +140,7 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
             DesktopTerminal::Ghostty => {
                 "Ghostty tab request failed; +new-tab requires Ghostty 1.4 or later"
             }
+            DesktopTerminal::WezTerm => "WezTerm refused the local tab request",
             DesktopTerminal::Gnome => "GNOME Terminal tab request failed",
         };
         return Err(io::Error::other(format!("{hint} ({status})")));
@@ -133,14 +150,18 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
 
 #[cfg(feature = "native-ops")]
 fn local_kitty_socket(socket: &str, id: &str) -> bool {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     if id.parse::<u32>().is_err() {
         return false;
     }
     let Some(path) = socket.strip_prefix("unix:") else {
         return false;
     };
-    let path = Path::new(path);
+    owned_unix_socket(Path::new(path))
+}
+
+#[cfg(feature = "native-ops")]
+fn owned_unix_socket(path: &Path) -> bool {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     path.is_absolute()
         && std::fs::symlink_metadata(path).is_ok_and(|m| {
             m.file_type().is_socket() && m.uid() == rustix::process::getuid().as_raw()
@@ -169,6 +190,20 @@ fn terminal_tab_command(
             let mut working_directory = std::ffi::OsString::from("--working-directory=");
             working_directory.push(path);
             command.arg("+new-tab").arg(working_directory);
+        }
+        DesktopTerminal::WezTerm => {
+            command
+                .env("WEZTERM_UNIX_SOCKET", socket)
+                .args([
+                    "cli",
+                    "spawn",
+                    "--pane-id",
+                    id,
+                    "--domain-name",
+                    "local",
+                    "--cwd",
+                ])
+                .arg(path);
         }
         DesktopTerminal::Gnome => {
             command.args(["--tab", "--working-directory"]).arg(path);
@@ -238,7 +273,7 @@ mod tests {
     fn terminal_tab_path_is_one_argument() {
         let path = std::path::Path::new("/tmp/a folder; not a command");
         use super::DesktopTerminal::*;
-        for kind in [Kitty, Ghostty, Gnome] {
+        for kind in [Kitty, Ghostty, WezTerm, Gnome] {
             let command = super::terminal_tab_command(
                 kind,
                 std::path::Path::new("/usr/bin/test-terminal"),
@@ -257,15 +292,31 @@ mod tests {
             if kind == Kitty {
                 assert!(args.contains(&std::ffi::OsStr::new("--match=window_id:42")));
             }
+            if kind == WezTerm {
+                assert!(args.contains(&std::ffi::OsStr::new("--pane-id")));
+                assert!(args.contains(&std::ffi::OsStr::new("local")));
+            }
             assert_eq!(command.get_program(), "/usr/bin/timeout");
             assert_eq!(command.get_current_dir(), Some(std::path::Path::new("/")));
         }
         assert!(!super::local_kitty_socket("tcp:localhost:1234", "42"));
         assert!(!super::local_kitty_socket("unix:/tmp/nonexistent", "42"));
-        assert!(!super::local_kitty_socket("unix:/tmp/nonexistent", "id:all"));
+        assert!(!super::local_kitty_socket(
+            "unix:/tmp/nonexistent",
+            "id:all"
+        ));
         assert_eq!(super::terminal_kind("xterm-kitty", "", true), Kitty);
         assert_eq!(super::terminal_kind("xterm-ghostty", "", false), Ghostty);
-        assert_eq!(super::terminal_kind("xterm-256color", "ghostty", false), Ghostty);
+        assert_eq!(
+            super::terminal_kind("xterm-256color", "ghostty", false),
+            Ghostty
+        );
+        assert_eq!(
+            super::terminal_kind("xterm-256color", "WezTerm", false),
+            WezTerm
+        );
+        assert_eq!(super::terminal_kind("wezterm", "", false), WezTerm);
+        assert!(!super::owned_unix_socket(std::path::Path::new("/dev/null")));
         assert_eq!(super::terminal_kind("xterm-256color", "", false), Gnome);
     }
 

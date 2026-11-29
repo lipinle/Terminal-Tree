@@ -33,7 +33,7 @@ fn select(
     }
     match mode {
         "unicode" => Backend::Unicode,
-        "kitty" | "ghostty" => Backend::Kitty,
+        "kitty" | "ghostty" | "wezterm" => Backend::Kitty,
         "sixel" => Backend::Sixel,
         "x11" => {
             if x11 {
@@ -43,7 +43,12 @@ fn select(
             }
         }
         "" | "auto" => {
-            if (term == "xterm-kitty" && kitty) || term == "xterm-ghostty" || program == "ghostty" {
+            if (term == "xterm-kitty" && kitty)
+                || term == "xterm-ghostty"
+                || program == "ghostty"
+                || term == "wezterm"
+                || matches!(program, "WezTerm" | "wezterm")
+            {
                 Backend::Kitty
             } else if term == "foot" || term == "foot-extra" || term == "mlterm" {
                 Backend::Sixel
@@ -233,9 +238,27 @@ mod tests {
         );
         assert_eq!(select("", "xterm-kitty", "", true, false, false), Kitty);
         assert_eq!(select("", "xterm-ghostty", "", false, false, false), Kitty);
-        assert_eq!(select("", "xterm-256color", "ghostty", false, false, false), Kitty);
-        assert_eq!(select("ghostty", "xterm-ghostty", "", false, false, false), Kitty);
-        assert_eq!(select("ghostty", "xterm-ghostty", "", false, false, true), Unicode);
+        assert_eq!(
+            select("", "xterm-256color", "ghostty", false, false, false),
+            Kitty
+        );
+        assert_eq!(
+            select("ghostty", "xterm-ghostty", "", false, false, false),
+            Kitty
+        );
+        assert_eq!(
+            select("ghostty", "xterm-ghostty", "", false, false, true),
+            Unicode
+        );
+        assert_eq!(
+            select("", "xterm-256color", "WezTerm", false, false, false),
+            Kitty
+        );
+        assert_eq!(select("", "wezterm", "", false, false, false), Kitty);
+        assert_eq!(
+            select("wezterm", "wezterm", "", false, false, true),
+            Unicode
+        );
         assert_eq!(select("", "foot", "", false, false, false), Sixel);
         assert_eq!(select("sixel", "xterm", "", false, false, false), Sixel);
         assert_eq!(select("x11", "xterm", "", false, false, false), Unicode);
