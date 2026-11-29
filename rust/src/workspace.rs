@@ -1,8 +1,9 @@
 //! Explicitly scoped experimental write UI. The default navigator stays read-only.
 use super::worker;
+pub(crate) use crate::text_prompt::prompt;
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
     terminal::{self, Clear, ClearType},
@@ -37,15 +38,6 @@ fn error(s: &str) -> io::Error {
 fn path_text(p: &Path) -> String {
     display_name(p.as_os_str())
 }
-fn keys() -> io::Result<crossterm::event::KeyEvent> {
-    loop {
-        if let Event::Key(k) = event::read()? {
-            if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-                return Ok(k);
-            }
-        }
-    }
-}
 fn cancelled(k: &crossterm::event::KeyEvent) -> bool {
     k.code == KeyCode::Esc
         || (k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c'))
@@ -63,38 +55,6 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
         used += n;
     }
     lines
-}
-pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
-    let mut input = String::new();
-    loop {
-        let (w, h) = terminal::size()?;
-        let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, h.saturating_sub(1)),
-            Clear(ClearType::CurrentLine),
-            Print(super::clip(
-                &format!("{label} {}", display_name(OsStr::new(&input))),
-                usize::from(w).saturating_sub(1)
-            ))
-        )?;
-        out.flush()?;
-        drop(out);
-        let k = keys()?;
-        if cancelled(&k) {
-            return Ok(None);
-        }
-        match k.code {
-            KeyCode::Enter => return Ok(Some(input)),
-            KeyCode::Backspace => {
-                input.pop();
-            }
-            KeyCode::Char(c) if !c.is_control() && input.len() + c.len_utf8() <= 4096 => {
-                input.push(c)
-            }
-            _ => (),
-        }
-    }
 }
 fn confirm(title: &str, paths: &[&Path], word: &str) -> io::Result<bool> {
     confirm_review(title, paths, word, false)
@@ -125,6 +85,11 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
             queue!(out, MoveTo(0, (i + 1) as u16), Print(line))?;
         }
+        let footer = if top == end {
+            "[Confirm] [Cancel] [Up]"
+        } else {
+            "[Cancel] [Next] [Up]"
+        };
         queue!(
             out,
             MoveTo(0, h - 2),
@@ -135,19 +100,58 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
                     "Review paths | Enter next/confirm | Esc cancel"
                 },
                 width
-            ))
+            )),
+            MoveTo(0, h - 1),
+            Print(super::clip(footer, width))
         )?;
         out.flush()?;
         drop(out);
-        let k = keys()?;
+        let k = match event::read()? {
+            Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
+            Event::Mouse(mouse) => {
+                if terminal::size()? != (w, h) {
+                    continue;
+                }
+                match mouse.kind {
+                    MouseEventKind::ScrollUp => top = top.saturating_sub(1),
+                    MouseEventKind::ScrollDown => top = top.saturating_add(1).min(end),
+                    MouseEventKind::Down(MouseButton::Left)
+                        if mouse.row == h - 1 && crate::dialog_controls::plain_click(&mouse) =>
+                    {
+                        if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
+                            return Ok(false);
+                        }
+                        if crate::dialog_controls::hit(width, mouse.column, footer, "[Up]") {
+                            top = top.saturating_sub(cap);
+                        } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Next]")
+                        {
+                            top = top.saturating_add(cap).min(end);
+                        } else if top == end
+                            && crate::dialog_controls::hit(width, mouse.column, footer, "[Confirm]")
+                        {
+                            if quick {
+                                return Ok(true);
+                            }
+                            return Ok(prompt(&format!("Type {word}:"))?.as_deref() == Some(word));
+                        }
+                    }
+                    _ => (),
+                }
+                continue;
+            }
+            _ => continue,
+        };
         if cancelled(&k) {
             return Ok(false);
+        }
+        if k.modifiers != KeyModifiers::NONE {
+            continue;
         }
         match k.code {
             KeyCode::Enter if top == end && quick && k.kind == KeyEventKind::Press => {
                 return Ok(true);
             }
-            KeyCode::Enter if top == end && !quick => {
+            KeyCode::Enter if top == end && !quick && k.kind == KeyEventKind::Press => {
                 return Ok(prompt(&format!("Type {word}:"))?.as_deref() == Some(word))
             }
             KeyCode::Enter | KeyCode::PageDown => top = top.saturating_add(cap).min(end),
@@ -257,7 +261,15 @@ impl Workspace {
         let Some((items, kind)) = &self.clipboard else {
             return vec!["Clipboard is empty".into()];
         };
-        let mut lines = vec![format!("{} | {} items", if matches!(kind, Transfer::Copy) { "Copy" } else { "Cut" }, items.len())];
+        let mut lines = vec![format!(
+            "{} | {} items",
+            if matches!(kind, Transfer::Copy) {
+                "Copy"
+            } else {
+                "Cut"
+            },
+            items.len()
+        )];
         lines.extend(items.iter().map(|item| path_text(item.path())));
         lines
     }
@@ -448,7 +460,10 @@ impl Workspace {
                 let kind = *kind;
                 let mut items = Vec::with_capacity(reviews.len());
                 for review in reviews {
-                    let name = review.path().file_name().unwrap();
+                    let name = review
+                        .path()
+                        .file_name()
+                        .ok_or_else(|| error("missing filename"))?;
                     let dst = if key == 'V' {
                         if reviews.len() != 1 {
                             return Err(error("keep both requires one clipboard item"));
@@ -511,7 +526,7 @@ impl Workspace {
                                     undos.push(u);
                                 }
                                 done += 1;
-                                progress.finished(done);
+                                progress.finished(done)?;
                             }
                             Err(e) => {
                                 failure = Some((review.path().to_path_buf(), e));
@@ -540,7 +555,12 @@ impl Workspace {
                     return Err(error("cut one regular file first"));
                 }
                 let review = &reviews[0];
-                let path = model.directory.join(review.path().file_name().unwrap());
+                let path = model.directory.join(
+                    review
+                        .path()
+                        .file_name()
+                        .ok_or_else(|| error("missing filename"))?,
+                );
                 self.ordinary(review.path())?;
                 self.ordinary(&path)?;
                 let target = self.engine.destination(&path)?;
@@ -579,7 +599,7 @@ impl Workspace {
                         allow_time_rounding,
                         &mut |point| progress.checkpoint(point),
                     )?;
-                    progress.finished(1);
+                    progress.finished(1)?;
                     Ok(retained)
                 });
                 self.clipboard = None;
@@ -636,7 +656,7 @@ impl Workspace {
                         }
                         progress.checkpoint(point)
                     })?;
-                    progress.finished(outcome.completed);
+                    progress.finished(outcome.completed)?;
                     Ok(outcome)
                 })?;
                 self.undo.extend(outcome.undos);
@@ -656,7 +676,12 @@ impl Workspace {
                 let dst = model.directory.join(name);
                 self.ordinary(&dst)?;
                 let target = self.engine.destination(&dst)?;
-                if !confirm_review("Rename item", &[review.path(), target.path()], "yes", self.quick_review)? {
+                if !confirm_review(
+                    "Rename item",
+                    &[review.path(), target.path()],
+                    "yes",
+                    self.quick_review,
+                )? {
                     return Ok("Cancelled".into());
                 }
                 if let Some(undo) = worker::run(1, |p| {
@@ -795,7 +820,7 @@ impl Workspace {
                         &bytes,
                         &mut |point| progress.checkpoint(point),
                     )?;
-                    progress.finished(1);
+                    progress.finished(1)?;
                     Ok(())
                 })?;
                 "Archive extracted"
@@ -848,7 +873,7 @@ impl Workspace {
                         .copy_retained_recovery(&review, &target, &mut |point| {
                             progress.checkpoint(point)
                         })?;
-                    progress.finished(1);
+                    progress.finished(1)?;
                     Ok(())
                 })?;
                 "Recovery copy created; retained and published files preserved"
@@ -898,7 +923,7 @@ impl Workspace {
                             {
                                 Ok(()) => {
                                     done += 1;
-                                    p.finished(done);
+                                    p.finished(done)?;
                                 }
                                 Err(e) => {
                                     failure = Some((r.path().to_path_buf(), e));
@@ -947,7 +972,7 @@ impl Workspace {
                             {
                                 Ok(terminal_tree::operations::RestoreOutcome::Restored) => {
                                     done += 1;
-                                    p.finished(done);
+                                    p.finished(done)?;
                                 }
                                 Ok(_) => {
                                     failure = Some((
@@ -993,7 +1018,7 @@ impl Workspace {
                             }) {
                                 Ok(terminal_tree::operations::PurgeOutcome::Deleted) => {
                                     done += 1;
-                                    p.finished(done);
+                                    p.finished(done)?;
                                 }
                                 Ok(_) => {
                                     failure = Some((

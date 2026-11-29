@@ -1,7 +1,7 @@
 //! Responsive modal worker. One operation at a time; never detach a writer.
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyModifiers},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
     terminal::{self, Clear, ClearType},
@@ -9,7 +9,7 @@ use crossterm::{
 use std::io::{self, Write};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Mutex, MutexGuard,
 };
 use std::time::{Duration, Instant};
 
@@ -39,6 +39,18 @@ impl Progress {
             }),
         }
     }
+    fn poison_error() -> io::Error {
+        io::Error::other(
+            "worker progress state poisoned; operation outcome may be uncertain; inspect journal and paths before retrying",
+        )
+    }
+    fn lock_state(&self) -> io::Result<MutexGuard<'_, State>> {
+        self.state.lock().map_err(|_| {
+            // Never recover or continue with a partially updated commit state.
+            self.cancel.store(true, Ordering::Release);
+            Self::poison_error()
+        })
+    }
     pub fn cancellation_flag(&self) -> &AtomicBool {
         &self.cancel
     }
@@ -54,7 +66,7 @@ impl Progress {
     }
     pub fn item(&self, label: String, done: usize) -> io::Result<()> {
         self.cancelled()?;
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.lock_state()?;
         s.label = label;
         s.done = done;
         s.phase = "Checking reviewed item";
@@ -63,9 +75,11 @@ impl Progress {
         Ok(())
     }
     pub fn checkpoint(&self, point: &str) -> io::Result<()> {
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.lock_state()?;
         // Serialize cancel and commit decisions under the same mutex. Once
         // commit begins, never return Interrupted from a post-publish hook.
+        // Poison is different: commit state is untrustworthy. Fail closed
+        // with an uncertain-outcome error, not an ordinary cancellation.
         if !s.committing {
             self.cancelled()?;
             if point.ends_with("-commit") {
@@ -95,15 +109,27 @@ impl Progress {
         s.phase = phase;
         Ok(())
     }
-    pub fn finished(&self, n: usize) {
-        let mut s = self.state.lock().unwrap();
+    pub fn finished(&self, n: usize) -> io::Result<()> {
+        let mut s = self.lock_state()?;
         s.done = n;
         s.committing = false;
         s.phase = "Item committed";
+        Ok(())
     }
-    fn request_cancel(&self) {
-        let _state = self.state.lock().unwrap();
+    fn request_cancel(&self) -> io::Result<()> {
+        // Keep ordinary cancellation serialized with the commit decision.
+        // lock_state also sets cancellation if the mutex is poisoned.
+        let _state = self.lock_state()?;
         self.cancel.store(true, Ordering::Release);
+        Ok(())
+    }
+    fn check_integrity(&self) -> io::Result<()> {
+        if self.state.is_poisoned() {
+            self.cancel.store(true, Ordering::Release);
+            Err(Self::poison_error())
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -115,6 +141,33 @@ fn progress_rows(height: u16) -> (bool, bool, bool, Option<u16>) {
         height >= 5,
         (height >= 2).then(|| height - 1),
     )
+}
+
+const CANCEL: &str = "[Cancel]";
+
+fn cancellation_input(event: &Event, drawn: Option<(u16, u16)>) -> bool {
+    match event {
+        Event::Key(k) => {
+            k.kind == KeyEventKind::Press
+                && (k.code == KeyCode::Esc
+                    || (k.code == KeyCode::Char('c')
+                        && k.modifiers.contains(KeyModifiers::CONTROL)))
+        }
+        Event::Mouse(m) => {
+            m.kind == MouseEventKind::Down(MouseButton::Left)
+                && m.modifiers == KeyModifiers::NONE
+                && drawn.is_some_and(|(w, h)| {
+                    progress_rows(h).3 == Some(m.row)
+                        && crate::dialog_controls::hit(
+                            usize::from(w.saturating_sub(1)),
+                            m.column,
+                            CANCEL,
+                            CANCEL,
+                        )
+                })
+        }
+        _ => false,
+    }
 }
 
 pub fn run<T: Send>(
@@ -140,6 +193,7 @@ fn run_modal<T: Send>(
         let handle = scope.spawn(move || job(p));
         let mut ui_error = None;
         let mut last_draw: Option<Instant> = None;
+        let mut drawn_cancel = None;
         while !handle.is_finished() {
             let draw = (|| -> io::Result<()> {
                 if last_draw.map_or(true, |t| t.elapsed() >= Duration::from_millis(80)) {
@@ -147,7 +201,7 @@ fn run_modal<T: Send>(
                     let (w, h) = terminal::size()?;
                     let width = usize::from(w).saturating_sub(1);
                     let (label, phase, done, total, committing, copied) = {
-                        let s = p.state.lock().unwrap();
+                        let s = p.lock_state()?;
                         (
                             s.label.clone(),
                             s.phase,
@@ -181,12 +235,13 @@ fn run_modal<T: Send>(
                     if bytes && !read_only {
                         queue!(out,MoveTo(0,3),Print(super::clip(&format!("Current item: {copied} logical bytes copied (not yet committed)"),width)))?;
                     }
+                    let cancelled = p.cancel.load(Ordering::Acquire);
                     if let Some(row) = footer {
                         queue!(
                             out,
                             MoveTo(0, row),
                             Print(super::clip(
-                                if p.cancel.load(Ordering::Acquire) {
+                                if cancelled {
                                     if committing {
                                         "Cancel requested; finishing committed item safely"
                                     } else {
@@ -194,9 +249,9 @@ fn run_modal<T: Send>(
                                     }
                                 } else {
                                     if read_only {
-                                        "Esc / Ctrl+C: cancel search"
+                                        "[Cancel] | Esc / Ctrl+C: cancel search"
                                     } else {
-                                        "Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
+                                        "[Cancel] | Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
                                     }
                                 },
                                 width
@@ -204,30 +259,42 @@ fn run_modal<T: Send>(
                         )?;
                     }
                     out.flush()?;
+                    drawn_cancel = (!cancelled && footer.is_some()).then_some((w, h));
                     drop(out);
                 }
                 // Check completion frequently without redrawing the whole terminal.
                 if event::poll(Duration::from_millis(10))? {
-                    if let Event::Key(k) = event::read()? {
-                        if k.code == KeyCode::Esc
-                            || (k.code == KeyCode::Char('c')
-                                && k.modifiers.contains(KeyModifiers::CONTROL))
-                        {
-                            p.request_cancel();
-                        }
+                    let input = event::read()?;
+                    if matches!(input, Event::Resize(_, _)) {
+                        drawn_cancel = None;
+                        last_draw = None;
+                    }
+                    if !p.cancel.load(Ordering::Acquire)
+                        && cancellation_input(&input, drawn_cancel)
+                        && (!matches!(input, Event::Mouse(_))
+                            || drawn_cancel == Some(terminal::size()?))
+                    {
+                        p.request_cancel()?;
+                        drawn_cancel = None;
+                        last_draw = None;
                     }
                 }
                 Ok(())
             })();
             if let Err(e) = draw {
-                p.request_cancel();
+                // Cancellation is still requested on poison; the final
+                // integrity check will surface the error after joining.
+                let _ = p.request_cancel();
                 ui_error = Some(e);
                 break;
             }
         }
         // Even terminal failure cannot leave a detached mutation thread.
-        let result = handle
-            .join()
+        let joined = handle.join();
+        // Detect poison even when the job swallowed a progress error or
+        // completed before the UI could observe the poisoned mutex.
+        p.check_integrity()?;
+        let result = joined
             .map_err(|_| io::Error::other("worker panicked; inspect journal before retrying"))?;
         match (result, ui_error) {
             (Ok(_), Some(e)) => Err(io::Error::other(format!(
@@ -240,6 +307,55 @@ fn run_modal<T: Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn poison(p: &Progress) {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = p.state.lock().unwrap();
+            panic!("injected progress panic");
+        }));
+        assert!(result.is_err());
+        assert!(p.state.is_poisoned());
+    }
+
+    #[test]
+    fn poisoned_progress_refuses_new_work_and_cancellation_does_not_panic() {
+        let p = Progress::new(1);
+        poison(&p);
+        assert!(p.request_cancel().is_err());
+        assert!(p.cancellation_flag().load(Ordering::Acquire));
+        assert!(p.item("new".into(), 0).is_err());
+        let error = p.checkpoint("transfer-commit").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(error.to_string().contains("inspect journal"));
+        assert!(p.finished(1).is_err());
+        assert!(p.check_integrity().is_err());
+    }
+
+    #[test]
+    fn poison_after_commit_is_uncertain_not_ordinary_cancellation() {
+        let p = Progress::new(1);
+        p.item("one".into(), 0).unwrap();
+        p.checkpoint("transfer-commit").unwrap();
+        poison(&p);
+        let error = p.checkpoint("copy-before-sync").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(error.to_string().contains("outcome may be uncertain"));
+        assert!(p.finished(1).is_err());
+        assert!(p.check_integrity().is_err());
+    }
+
+    #[test]
+    fn modal_joins_worker_and_rejects_success_after_poison() {
+        let completed = AtomicBool::new(false);
+        let result = run(1, |p| {
+            poison(p);
+            completed.store(true, Ordering::Release);
+            Ok(())
+        });
+        assert!(completed.load(Ordering::Acquire));
+        let error = result.unwrap_err();
+        assert!(error.to_string().contains("progress state poisoned"));
+    }
+
     #[test]
     fn small_terminal_keeps_cancellation_footer_separate() {
         assert_eq!(progress_rows(0), (false, false, false, None));
@@ -251,9 +367,50 @@ mod tests {
     }
 
     #[test]
+    fn mouse_cancel_requires_a_visible_unmodified_footer_click() {
+        use crossterm::event::MouseEvent;
+        let click = |column, row, kind, modifiers| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            })
+        };
+        let left = MouseEventKind::Down(MouseButton::Left);
+        let plain = KeyModifiers::NONE;
+        let valid = click(0, 4, left, plain);
+        assert!(cancellation_input(&valid, Some((40, 5))));
+        assert!(!cancellation_input(&valid, None));
+        assert!(!cancellation_input(&valid, Some((8, 5))));
+        assert!(!cancellation_input(&valid, Some((40, 6))));
+        assert!(!cancellation_input(
+            &click(8, 4, left, plain),
+            Some((40, 5))
+        ));
+        assert!(!cancellation_input(
+            &click(0, 4, left, KeyModifiers::SHIFT),
+            Some((40, 5))
+        ));
+        assert!(!cancellation_input(
+            &click(0, 4, MouseEventKind::Up(MouseButton::Left), plain),
+            Some((40, 5))
+        ));
+        let p = Progress::new(2);
+        p.item("one".into(), 0).unwrap();
+        p.checkpoint("transfer-commit").unwrap();
+        if cancellation_input(&valid, Some((40, 5))) {
+            p.request_cancel().unwrap();
+        }
+        p.checkpoint("copy-done").unwrap();
+        p.finished(1).unwrap();
+        assert!(p.item("two".into(), 1).is_err());
+    }
+
+    #[test]
     fn cancellation_before_commit_is_refused() {
         let p = Progress::new(1);
-        p.request_cancel();
+        p.request_cancel().unwrap();
         assert_eq!(
             p.checkpoint("transfer-commit").unwrap_err().kind(),
             io::ErrorKind::Interrupted
@@ -264,10 +421,10 @@ mod tests {
         let p = Progress::new(2);
         p.item("one".into(), 0).unwrap();
         p.checkpoint("transfer-commit").unwrap();
-        p.request_cancel();
+        p.request_cancel().unwrap();
         p.checkpoint("copy-before-sync").unwrap();
         p.checkpoint("copy-done").unwrap();
-        p.finished(1);
+        p.finished(1).unwrap();
         assert!(p.item("two".into(), 1).is_err());
     }
 }

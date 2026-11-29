@@ -3,15 +3,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import signal
 import stat
 import subprocess
-import sys
 import traceback
 import urllib.parse
-
-sys.path.insert(0, "/tt")
-import tree
 
 ROOT = Path("/mnt/data")
 WORK = ROOT / "work"
@@ -58,21 +53,63 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def cut(case):
-    # Host kills the QEMU process as soon as it observes this serial marker.
-    # Never invoke sync or shutdown here.
-    print("TT_CUT_READY " + case, flush=True)
-    while True:
-        signal.pause()
-
-
 def tree_manifest(path):
-    manifest, links = tree.content_manifest(str(path))
-    return json.dumps([manifest, links], sort_keys=True, ensure_ascii=True,
-                      default=lambda x: {"bytes": x.hex()} if isinstance(x, bytes) else str(x))
+    """Independent, no-follow snapshot of data, metadata and hard-link topology."""
+    entries = {}
+    groups = {}
+    pending = [path]
+    directories = []
+
+    def signature(st):
+        return (st.st_dev, st.st_ino, st.st_mode, st.st_size,
+                st.st_uid, st.st_gid, st.st_mtime_ns, st.st_ctime_ns)
+
+    while pending:
+        p = pending.pop()
+        rel = os.fsencode(p.relative_to(path)).hex()
+        st = p.lstat()
+        sig = signature(st)
+        record = dict(mode=st.st_mode, uid=st.st_uid, gid=st.st_gid,
+                      mtime=st.st_mtime_ns,
+                      attrs={os.fsencode(k).hex(): os.getxattr(p, k, follow_symlinks=False).hex()
+                             for k in os.listxattr(p, follow_symlinks=False)})
+        if stat.S_ISDIR(st.st_mode):
+            directories.append((p, sig))
+            pending.extend(p.iterdir())
+        elif stat.S_ISLNK(st.st_mode):
+            record["target"] = os.fsencode(os.readlink(p)).hex()
+        elif stat.S_ISREG(st.st_mode):
+            fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                require(signature(os.fstat(stream.fileno())) == sig, "file replaced before read")
+                checksum = hashlib.sha256()
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    checksum.update(block)
+                require(signature(os.fstat(stream.fileno())) == sig, "file changed during read")
+            record.update(size=st.st_size, hash=checksum.hexdigest())
+            groups.setdefault((st.st_dev, st.st_ino), []).append(rel)
+        else:
+            raise AssertionError("unsupported fixture entry")
+        require(signature(p.lstat()) == sig, "entry changed during snapshot")
+        entries[rel] = record
+    for p, sig in directories:
+        require(signature(p.lstat()) == sig, "directory changed during snapshot")
+    links = sorted(sorted(group) for group in groups.values() if len(group) > 1)
+    return json.dumps([entries, links], sort_keys=True, ensure_ascii=True)
 
 
-def prepare(engine="python", fixture="file"):
+def read_record(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "r", encoding="utf-8") as stream:
+        st = os.fstat(stream.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+                and st.st_size <= 1024 * 1024, "invalid journal record")
+        record = json.loads(stream.read(1024 * 1024 + 1))
+        require(isinstance(record, dict), "journal record must be an object")
+        return record
+
+
+def prepare(fixture="file"):
     WORK.mkdir()
     (ROOT / "home").mkdir()
     if fixture == "tree":
@@ -97,7 +134,7 @@ def prepare(engine="python", fixture="file"):
         (ROOT / "baseline.json").write_text(tree_manifest(SOURCE), encoding="ascii")
     else:
         SOURCE.write_bytes(DATA)
-    if engine == "rust" and fixture == "file":
+    if fixture == "file":
         os.chmod(SOURCE, 0o640)
         os.setxattr(SOURCE, "user.tt-test", b"preserve-xattr")
         os.utime(SOURCE, ns=(1700000000123456789, 1700000000123456789))
@@ -107,51 +144,7 @@ def prepare(engine="python", fixture="file"):
     os.sync()
 
 
-def execute(case):
-    prepare()
-    original_rename = tree.rename_noreplace
-    original_fsync = os.fsync
-    original_run = tree.subprocess.run
-
-    def interrupted_copy(args, **kwargs):
-        require(args[0] == "cp", "unexpected subprocess")
-        # Deterministic partial payload, not a claim of interrupting GNU cp.
-        with open(args[-1], "wb") as f:
-            f.write(DATA[:len(DATA)//2])
-            f.flush()
-        cut(case)
-
-    def interrupted_rename(*args, **kwargs):
-        if case == "copy-before-publish":
-            cut(case)
-        result = original_rename(*args, **kwargs)
-        cut(case)
-        return result
-
-    def interrupted_sync(fd):
-        # renameat2 has already succeeded; its directory fsync has not run.
-        if DEST.exists():
-            cut(case)
-        return original_fsync(fd)
-
-    if case == "copy-partial":
-        tree.subprocess.run = interrupted_copy
-    elif case in ("copy-before-publish", "copy-after-sync", "move-after-sync"):
-        tree.rename_noreplace = interrupted_rename
-    elif case.endswith("-before-sync"):
-        tree.os.fsync = interrupted_sync
-    try:
-        op = tree.copy_item if case.startswith("copy") else tree.move_item
-        op(str(SOURCE), str(DEST), tree.identity(SOURCE))
-    finally:
-        tree.subprocess.run = original_run
-        tree.rename_noreplace = original_rename
-        tree.os.fsync = original_fsync
-    require(case.endswith("-done"), "cut point was not reached")
-    cut(case)
-
-
-def verify(case, engine="python", fixture="file"):
+def verify(case, fixture="file"):
     require(SENTINEL.read_text(encoding="utf-8") == "do not modify",
             "unrelated data changed")
     src, dst = SOURCE.exists(), DEST.exists()
@@ -178,7 +171,7 @@ def verify(case, engine="python", fixture="file"):
         require(src != dst, "move must retain exactly one intact name")
         if case in ("move-after-sync", "move-done"):
             require(dst, "synced move was lost")
-    if engine == "rust" and fixture == "file":
+    if fixture == "file":
         for p in (SOURCE, DEST):
             if p.exists():
                 st = p.stat()
@@ -186,12 +179,12 @@ def verify(case, engine="python", fixture="file"):
                 require(st.st_uid == 0 and st.st_gid == 0, "ownership mismatch")
                 require(st.st_mtime_ns == 1700000000123456789, "mtime mismatch")
                 require(os.getxattr(p, "user.tt-test") == b"preserve-xattr", "xattr mismatch")
-    records = tree.recovery_records()
-    directory = Path(tree.state_directory())
-    done = list(directory.glob("*.done.json"))
+    pending = sorted(JOURNAL.glob("*.pending.json"))
+    records = [read_record(p) for p in pending]
+    done = sorted(JOURNAL.glob("*.done.json"))
     if case.endswith("-done"):
         require(not records and len(done) == 1, "completed journal missing or pending")
-        record = json.loads(done[0].read_text())
+        record = read_record(done[0])
         require(not list(WORK.glob(".terminal-tree-copy-*")), "completed copy left staging")
     else:
         require(len(records) == 1 and not done, "pending journal missing or ambiguous")
@@ -226,7 +219,7 @@ def personal_entries(path):
 
 
 def prepare_personal(case, fixture):
-    prepare("rust", fixture)
+    prepare(fixture)
     # Purge intentionally refuses hard-linked payloads. Use independent files
     # for its recursive fixture, keeping the rest of the tree unchanged.
     if fixture == "tree" and case.startswith("purge-"):
@@ -342,12 +335,10 @@ def main():
                 if "=" in token)
     case = args.get("tt_case")
     require(case in CASES + PERSONAL_CASES, "invalid case")
-    engine = args.get("tt_engine", "python")
-    require(engine in ("python", "rust"), "invalid engine")
+    require(args.get("tt_engine") == "rust", "native crash-test engine required")
     fixture = args.get("tt_fixture", "file")
-    require(fixture == "file" or (engine == "rust" and fixture == "tree"), "invalid fixture")
+    require(fixture in ("file", "tree"), "invalid fixture")
     if case in PERSONAL_CASES:
-        require(engine == "rust", "personal cases require native engine")
         if args.get("tt_phase") == "execute":
             prepare_personal(case, fixture)
             env = dict(os.environ, HOME=str(WORK), XDG_DATA_HOME=str(TRASH.parent))
@@ -359,13 +350,11 @@ def main():
             return
         raise ValueError("invalid phase")
     if args.get("tt_phase") == "execute":
-        if engine == "rust":
-            prepare(engine, fixture)
-            subprocess.run(["/tt/tt-crash-probe", case, fixture], check=True)
-            raise RuntimeError("native probe unexpectedly returned")
-        execute(case)
+        prepare(fixture)
+        subprocess.run(["/tt/tt-crash-probe", case, fixture], check=True)
+        raise RuntimeError("native probe unexpectedly returned")
     elif args.get("tt_phase") == "verify":
-        verify(case, engine, fixture)
+        verify(case, fixture)
     else:
         raise ValueError("invalid phase")
 

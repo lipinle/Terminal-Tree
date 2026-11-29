@@ -10,21 +10,6 @@ import subprocess
 import sys
 import tempfile
 
-ROOT=Path(__file__).resolve().parents[2]
-PYTHON="""import os, sys, time
-sys.path.insert(0,sys.argv[1])
-os.environ['XDG_STATE_HOME']=sys.argv[3]
-import tree
-root=sys.argv[2]
-src=os.path.join(root,'source')
-dst=os.path.join(root,'destination')
-t=time.perf_counter()
-op=tree.copy_item if sys.argv[4]=='copy' else tree.move_item
-op(src,dst,tree.identity(src))
-assert not tree.recovery_records()
-print((time.perf_counter()-t)*1000)
-"""
-
 def digest(p):
     with p.open("rb") as f:
         return hashlib.file_digest(f,"sha256").hexdigest()
@@ -57,12 +42,12 @@ def once(binary,base,shape,kind,lang,number):
     source=work/"source"; destination=work/"destination"
     make(source,shape)
     before=snapshot(source)
-    cmd=([binary,str(work),str(journal),kind] if lang in ("rust","baseline") else
-         [sys.executable,"-c",PYTHON,os.environ.get("TT_PYTHON_REFERENCE", str(ROOT/"legacy/python/src")),str(work),str(state),kind])
+    cmd=[binary,str(work),str(journal),kind]
     result=subprocess.run(cmd,check=True,capture_output=True,text=True,timeout=180)
     assert snapshot(destination)==before
     if kind=="copy": assert snapshot(source)==before
     else: assert not source.exists()
+    assert not list(journal.glob("*.pending.json")), "pending operation journal"
     phases={}
     for line in result.stderr.splitlines():
         if line.startswith("TT_PHASES "):
@@ -85,7 +70,7 @@ def main(binary,baseline=None):
         base=Path(tmp)
         for shape in ("file32MiB","tree500"):
             for kind in ("copy","move"):
-                samples={"python":[],"rust":[]}
+                samples={"rust":[]}
                 phase_samples={}
                 if baseline: samples["baseline"]=[]
                 for i in range(3):
@@ -97,9 +82,9 @@ def main(binary,baseline=None):
                         samples[lang].append(elapsed)
                         if lang=="rust":
                             for k,v in phases.items():phase_samples.setdefault(k,[]).append(v)
-                p,r=[statistics.median(samples[l]) for l in ("python","rust")]
+                r=statistics.median(samples["rust"])
                 key=f"{shape}_{kind}"
-                result[key]={"python_ms":round(p,3),"rust_ms":round(r,3),"python_over_rust":round(p/r,2)}
+                result[key]={"rust_ms":round(r,3),"rust_samples_ms":samples["rust"]}
                 profile[key]={k:round(statistics.median(v),3) for k,v in phase_samples.items()}
                 if baseline:
                     old=statistics.median(samples["baseline"])
