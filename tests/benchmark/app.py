@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PTY acceptance for the application shell and its shared scoped engine."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import pty
@@ -91,8 +92,103 @@ def advanced_command_entry(binary):
     print("TT_ADVANCED_ENTRY 9 independent shortcut/mouse/arrow refusal checks passed")
 
 
+def edit_entry(route, key, index, marker):
+    """Select an existing Edit action with only the requested input type."""
+    if route == "shortcut":
+        return [(key, marker)]
+    if route == "mouse":
+        return [
+            (b"\x1b[<0;2;1M", b"Menu"),
+            (b"\x1b[<0;2;3M", b"New folder"),
+            (f"\x1b[<0;2;{index + 2}M".encode(), marker),
+        ]
+    assert route == "arrow"
+    return [
+        (b"\x1b[A", b"MENU ACTIVE"),
+        (b"\x1b[C", b"Enter/Right select"),
+        (b"\x1b[B\x1b[C", b"New folder"),
+        (b"\x1b[B" * index + b"\x1b[C", marker),
+    ]
+
+
+def create_and_settings_parity(binary):
+    """Verify successful creation, review cancellation and settings writes."""
+    for route in ("shortcut", "mouse", "arrow"):
+        for key, index, directory in ((b"n", 5, True), (b"t", 6, False)):
+            for cancel in (False, True):
+                with tempfile.TemporaryDirectory(prefix="tt-create-parity-") as tmp:
+                    root = Path(tmp)
+                    work, journal = root / "work", root / "journal"
+                    work.mkdir(mode=0o700)
+                    journal.mkdir(mode=0o700)
+                    data = work / ".data"
+                    data.mkdir(mode=0o700)
+                    source = work / "source"
+                    source.write_bytes(b"untouched")
+                    steps = edit_entry(route, key, index, b"Name:")
+                    if route == "shortcut":
+                        steps += [(b"a\r", b"Create item")]
+                    elif route == "mouse":
+                        steps += [
+                            (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                            (b"\x1b[<0;2;5M", b"a_"),
+                            (b"\x1b[<0;2;3M", b"Name: a_"),
+                            (b"\x1b[<0;116;26M", b"Create item"),
+                        ]
+                    else:
+                        steps += [
+                            (b"\x1b[A", b"Mouse keyboard"),
+                            (b"\x1b[B\x1b[B\r", b"a_"),
+                            (b"\x1b[A\x1b[A\r", b"Name: a_"),
+                            (b"\r", b"Create item"),
+                        ]
+                    if route == "mouse":
+                        # Review footer: [Confirm] [Cancel] [Up].
+                        finish = b"\x1b[<0;13;26M" if cancel else b"\x1b[<0;2;26M"
+                    else:
+                        finish = b"\x1b" if cancel else b"\r"
+                    steps.append((finish, b"Cancelled" if cancel else b"Created"))
+                    session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                            root, b"Clipboard: 0 files", steps)
+                    target = work / "a"
+                    if cancel:
+                        assert not target.exists()
+                        assert not list(journal.glob("*.done.json"))
+                    elif directory:
+                        assert target.is_dir() and not list(target.iterdir())
+                    else:
+                        assert target.is_file() and target.read_bytes() == b""
+                    assert source.read_bytes() == b"untouched"
+                    assert set(work.iterdir()) == ({source, data} if cancel else {source, data, target})
+                    assert not list(journal.glob("*.pending.json"))
+
+        with tempfile.TemporaryDirectory(prefix="tt-save-parity-") as tmp:
+            root = Path(tmp)
+            work, journal = root / "work", root / "journal"
+            work.mkdir(mode=0o700)
+            journal.mkdir(mode=0o700)
+            data = work / ".data"
+            data.mkdir(mode=0o700)
+            source = work / "source"
+            source.write_bytes(b"untouched")
+            steps = edit_entry(route, b"S", 14, b"Rust view settings saved")
+            session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                    root, b"Clipboard: 0 files", steps)
+            settings = journal / "rust-view-settings.json"
+            saved = json.loads(settings.read_text())
+            assert saved["version"] == 1 and isinstance(saved["hidden"], bool)
+            assert saved["order"] in ("Name", "Size", "Date", "Type")
+            assert saved["kind"] in ("All", "Directories", "Files", "Links")
+            assert settings.stat().st_mode & 0o077 == 0
+            assert source.read_bytes() == b"untouched"
+            assert set(work.iterdir()) == {source, data}
+            assert not list(journal.glob("*.pending.json"))
+    print("TT_CREATE_PARITY 12 create/cancel and 3 settings action checks passed")
+
+
 def main(binary):
     advanced_command_entry(binary)
+    create_and_settings_parity(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")
