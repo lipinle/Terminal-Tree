@@ -144,6 +144,8 @@ impl Drop for Terminal {
     }
 }
 
+const FILTER_CONTROLS: &str = "[Accept] [Cancel] [Keys] | Filter: type text";
+
 fn draw(
     model: &mut Model,
     message: &str,
@@ -234,7 +236,7 @@ fn draw(
         MoveTo(0, h - 1),
         Print(clip(
             if searching {
-                "Filter: type text | Enter accept | Esc cancel"
+                FILTER_CONTROLS
             } else if writable {
                 "F1 help | Ctrl+P tools | F6 actions | Space mark | c copy | x cut | v paste | q exit"
             } else {
@@ -616,6 +618,45 @@ fn browse_with_layout(
                 }
             }
         }
+        if dashboard.is_none() && searching {
+            if let Event::Mouse(mouse) = &event {
+                let (w, h) = terminal::size()?;
+                let width = usize::from(w.saturating_sub(1));
+                if h >= 5
+                    && mouse.row == h - 1
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE
+                {
+                    let hit = |label| {
+                        dialog_controls::hit(width, mouse.column, FILTER_CONTROLS, label)
+                    };
+                    if hit("[Keys]") {
+                        let original = line_edit::LineEdit::new(model.query.clone());
+                        if let Some(edit) = mouse_keyboard::edit(&original, "Filter", 4096)? {
+                            if let Err(error) = model.set_view(
+                                model.hidden,
+                                model.order,
+                                model.kind_filter,
+                                edit.as_str().to_owned(),
+                            ) {
+                                message = display_name(std::ffi::OsStr::new(&error.to_string()));
+                            }
+                        }
+                        continue;
+                    }
+                    let code = if hit("[Accept]") {
+                        Some(KeyCode::Enter)
+                    } else if hit("[Cancel]") {
+                        Some(KeyCode::Esc)
+                    } else {
+                        None
+                    };
+                    if let Some(code) = code {
+                        event = Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+                    }
+                }
+            }
+        }
         #[cfg(feature = "native-ops")]
         let reload_event = match &event {
             Event::Key(k) => {
@@ -660,7 +701,11 @@ fn browse_with_layout(
                             query.pop();
                             model.set_view(model.hidden, model.order, model.kind_filter, query)
                         }
-                        KeyCode::Char(c) if !c.is_control() => {
+                        KeyCode::Char(c)
+                            if !c.is_control()
+                                && !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                                && model.query.len() + c.len_utf8() <= 4096 =>
+                        {
                             let mut query = model.query.clone();
                             query.push(c);
                             model.set_view(model.hidden, model.order, model.kind_filter, query)

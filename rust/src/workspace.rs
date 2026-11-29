@@ -62,9 +62,16 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
     loop {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
-        let buttons = (width >= 40).then(|| width - BUTTONS.len());
-        let field_width = buttons.map_or(width, |start| start - 1);
-        let available = field_width.saturating_sub(label.len() + 1);
+        let stacked = h >= 3 && width < label.len() + BUTTONS.len() + 10;
+        let buttons = (width >= BUTTONS.len()).then(|| width - BUTTONS.len());
+        let field_width = if stacked {
+            width
+        } else {
+            buttons.map_or(width, |start| start.saturating_sub(1))
+        };
+        let prefix = if stacked { 0 } else { label.len() + 1 };
+        let available = field_width.saturating_sub(prefix);
+        let field_row = h.saturating_sub(if stacked { 2 } else { 1 });
         let mut out = io::stdout().lock();
         if standalone {
             queue!(
@@ -74,14 +81,26 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                 Print(super::clip("Text input | OK submits; Cancel aborts", width))
             )?;
         }
+        if stacked {
+            queue!(
+                out,
+                MoveTo(0, h - 3),
+                Clear(ClearType::CurrentLine),
+                Print(super::clip(label, width)),
+                MoveTo(0, h - 1),
+                Clear(ClearType::CurrentLine)
+            )?;
+        }
+        let field = if stacked {
+            input.display(available)
+        } else {
+            format!("{label} {}", input.display(available))
+        };
         queue!(
             out,
-            MoveTo(0, h.saturating_sub(1)),
+            MoveTo(0, field_row),
             Clear(ClearType::CurrentLine),
-            Print(super::clip(
-                &format!("{label} {}", input.display(available)),
-                field_width
-            ))
+            Print(super::clip(&field, field_width))
         )?;
         if let Some(start) = buttons {
             queue!(
@@ -96,14 +115,16 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
             Event::Mouse(mouse)
                 if h > 0
-                    && mouse.row == h - 1
+                    && (mouse.row == h - 1 || mouse.row == field_row)
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && mouse.modifiers == KeyModifiers::NONE =>
             {
-                let prefix = label.len() + 1;
                 let column = usize::from(mouse.column);
-                if (prefix..field_width).contains(&column) {
+                if mouse.row == field_row && (prefix..field_width).contains(&column) {
                     input.click(column - prefix, available);
+                }
+                if mouse.row != h - 1 {
+                    continue;
                 }
                 if let Some(column) =
                     buttons.and_then(|start| mouse.column.checked_sub(start as u16))

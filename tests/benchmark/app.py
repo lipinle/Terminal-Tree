@@ -4,12 +4,14 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import select
 import struct
 import shutil
 import subprocess
 import sys
 import tempfile
 import termios
+import time
 
 from parity import wait_output
 from visual_preview import pdf, png
@@ -32,7 +34,14 @@ def session(binary, args, root, marker, steps, width=120):
             os.write(master, keys)
             wait_output(master, process, expected)
         os.write(master, b"q")
-        assert process.wait(timeout=8) == 0
+        # Keep draining the PTY: a fast render can fill its output buffer
+        # after wait_output has already found the expected marker.
+        deadline = time.monotonic() + 8
+        tail = b""
+        while process.poll() is None and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                tail = (tail + os.read(master, 65536))[-4096:]
+        assert process.poll() == 0, f"navigator did not exit cleanly: {tail!r}"
         assert termios.tcgetattr(slave) == before
     finally:
         if process is not None and process.poll() is None:
@@ -110,6 +119,13 @@ def main(binary):
             (b"\x1bt", b"Terminal / PTY |"),
             (b"\x1bs", b"Close interactive shell?"),
             (b"\x1b[B\r", b"Terminal / Bash |"),
+        ])
+        session(binary, ["--browse", str(root)], root, b"Rust / read-only", [
+            (b"/", b"[Keys]"),
+            (b"\x1b[<0;20;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;2;5M", b"a_"),
+            (b"\x1b[<0;2;3M", b"filter: a"),
+            (b"\x1b[<0;10;26M", b"filter: "),
         ])
         session(binary, ["--app", str(root)], root, b"Files *", [], width=45)
         session(binary, ["--app", str(root)], root, b"Tree View", [

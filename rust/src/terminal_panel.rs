@@ -480,10 +480,20 @@ impl Panel {
             SetForegroundColor(border),
             Print(super::clip(
                 &header,
-                width.saturating_sub(if width >= 46 { 9 } else { 0 })
+                width.saturating_sub(if width >= 58 {
+                    17
+                } else if width >= 46 {
+                    9
+                } else {
+                    0
+                })
             )),
             SetForegroundColor(prefs.foreground)
         )?;
+        if width >= 58 {
+            let label = if self.focused { "[Files]" } else { "[Focus]" };
+            queue!(out, MoveTo(right - 16, top), Print(label))?;
+        }
         if width >= 46 {
             queue!(
                 out,
@@ -587,12 +597,15 @@ mod tests {
         assert!(text.contains("╰"));
         assert!(text.contains("╯"));
         assert!(text.contains("Click to focus"));
+        assert!(text.contains("[Focus]"));
         panel.focused = true;
         let mut out = Vec::new();
         panel
             .draw(&mut out, rect(), Path::new("/tmp"), &prefs)
             .unwrap();
-        assert!(String::from_utf8(out).unwrap().contains("INPUT ACTIVE"));
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("INPUT ACTIVE"));
+        assert!(text.contains("[Files]"));
         assert_eq!(content_width(90), 88);
     }
 

@@ -809,6 +809,17 @@ impl State {
                 }
                 if terminal_rows > 0
                     && mouse.row == terminal_top
+                    && terminal_width >= 60
+                    && (l.width - 17..l.width - 10).contains(&mouse.column)
+                {
+                    self.terminal_panel.focused = !self.terminal_panel.focused;
+                    self.side_focus = false;
+                    self.menu_focused = false;
+                    self.preview_focused = false;
+                    return Ok(true);
+                }
+                if terminal_rows > 0
+                    && mouse.row == terminal_top
                     && terminal_width >= 48
                     && mouse.column >= l.width - 9
                     && mouse.column < l.width - 1
