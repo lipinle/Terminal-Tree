@@ -10,7 +10,7 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 | Linux Mint | Manual native Cinnamon/X11 test on a supported Mint machine; Xvfb/Ubuntu is not a substitute. Use disposable files, never a production journal. |
 | Installation | Existing manifest, refusal, side-by-side update and uninstall tests; verify stable archive and preserve it while testing the new installation. Roll back by invoking the old executable; do not overwrite old files or automatically migrate existing settings. |
 | Documentation | Main source instructions and explicit boundaries, no obsolete branch checkout. |
-| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 23 required jobs must pass; no release from an alpha version. |
+| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 27 required jobs must pass; no release from an alpha version. |
 
 ## Manual Linux Mint checklist
 
@@ -36,3 +36,5 @@ The second candidate (47b8cd8) passed 19/21 jobs including all 77 crash cuts; tw
 The third candidate (7178cb0) passed all 21 jobs. The next candidate replaces the scoped GIO Trash sender with the same journaled, no-replace native move used in personal mode. Scoped Trash is initialized lazily under the reviewed workspace data directory; private directories and mount identity are checked. Existing scoped restore/purge remain available; old GIO journal records are not rewritten. Re-test first-use, symlink and data-directory replacement refusal, full round trips and all existing crash cuts. This is not an independent security certification; scoped native Trash does not yet have its own separate VM matrix.
 
 The fourth candidate (54194b5) passed 19/21 jobs including the existing 77 VM cases; both failures were rustfmt only. This follow-up applies the formatter corrections and adds 16 independent scoped Trash sender cuts (eight file/tree checkpoints, including first-use journal and completion). Total VM cases: 93 in nine jobs. The verifier checks durable data/metadata, journal, private ownership and unrelated sentinels. Scoped restore and purge still have round-trip/regression coverage but not dedicated VM cuts; personal restore/purge VM cases remain unchanged. Input parity and manual Mint validation remain open.
+
+The next candidate adds 34 scoped Restore/Purge VM cuts (nine restore and eight purge points, each for file and tree fixtures). The scoped restore verifier explicitly checks both the outer restore and nested move journal records and the metadata/data ordering; a new regression refuses modified restore metadata immediately before the move commit. The total matrix is now 127 VM cases in 13 jobs, 27 CI jobs overall. No test result is claimed until this candidate runs. The previous 93-case candidate must finish without cancellation before advancing the branch.

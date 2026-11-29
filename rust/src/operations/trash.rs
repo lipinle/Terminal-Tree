@@ -823,7 +823,13 @@ impl<'a> Trash<'a> {
                 &review.item,
                 &review.destination,
                 Transfer::Move,
-                checkpoint,
+                &mut |point| {
+                    checkpoint(point)?;
+                    if point == "transfer-commit" {
+                        self.check_info(review)?;
+                    }
+                    Ok(())
+                },
             )?;
         }
         let cleanup = (|| -> io::Result<()> {

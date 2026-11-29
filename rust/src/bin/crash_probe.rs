@@ -59,6 +59,23 @@ const CASES: &[&str] = &[
     "scoped-trash-done",
     "scoped-first-trash-journal",
     "scoped-first-trash-done",
+    "scoped-restore-journal",
+    "scoped-restore-transfer-prepare",
+    "scoped-restore-transfer-commit",
+    "scoped-restore-move-before-sync",
+    "scoped-restore-move-after-sync",
+    "scoped-restore-move-done",
+    "scoped-restore-info-before-sync",
+    "scoped-restore-info-after-sync",
+    "scoped-restore-done",
+    "scoped-purge-journal",
+    "scoped-purge-commit",
+    "scoped-purge-entry-before-sync",
+    "scoped-purge-entry-after-sync",
+    "scoped-purge-data-synced",
+    "scoped-purge-info-before-sync",
+    "scoped-purge-info-after-sync",
+    "scoped-purge-done",
 ];
 fn fail(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -176,13 +193,26 @@ fn run() -> io::Result<()> {
             .strip_prefix("scoped-first-")
             .or_else(|| case.strip_prefix("scoped-"))
             .ok_or_else(|| fail("invalid scoped case"))?;
-        let mut checkpoint = |point: &str| {
-            if point == expected {
+        let point = expected
+            .strip_prefix("restore-")
+            .filter(|p| p.starts_with("transfer-") || p.starts_with("move-"))
+            .unwrap_or(expected);
+        let mut checkpoint = |seen: &str| {
+            if seen == point {
                 pause_at(&case, &case)?;
             }
             Ok(())
         };
-        trash.send_with(&e.review(&home.join("source.bin"))?, &mut checkpoint)?;
+        let item = data.join("Trash/files/source.bin");
+        if expected.starts_with("trash-") {
+            trash.send_with(&e.review(&home.join("source.bin"))?, &mut checkpoint)?;
+        } else if expected.starts_with("restore-") {
+            trash.restore_with(&trash.review_restore(&item)?, &mut checkpoint)?;
+        } else if expected.starts_with("purge-") {
+            trash.purge_with(&trash.review_purge(&item)?, "DELETE", &mut checkpoint)?;
+        } else {
+            return Err(fail("invalid scoped operation"));
+        }
         return Err(fail("expected scoped Trash cut point was not reached"));
     }
     let personal =

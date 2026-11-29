@@ -241,6 +241,35 @@ fn restore_refuses_changed_or_outside_metadata() {
     assert!(p.exists());
 }
 #[test]
+fn scoped_restore_rejects_metadata_change_at_move_commit() {
+    use terminal_tree::operations::Trash;
+    let f = Fixture::new();
+    let e = f.engine();
+    let (data, files, info) = trash_fixture(&f);
+    let item = files.join("sample");
+    let destination = f.root.join("original");
+    let metadata = info.join("sample.trashinfo");
+    fs::write(&item, b"original").unwrap();
+    fs::write(
+        &metadata,
+        format!("[Trash Info]\nPath={}\n", destination.display()),
+    )
+    .unwrap();
+    let trash = Trash::new(&e, &data).unwrap();
+    let review = trash.review_restore(&item).unwrap();
+    let result = trash.restore_with(&review, &mut |point| {
+        if point == "transfer-commit" {
+            fs::write(&metadata, b"[Trash Info]\nPath=/tmp/changed\n")?;
+        }
+        Ok(())
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(&item).unwrap(), b"original");
+    assert!(!destination.exists());
+    assert_eq!(e.pending().unwrap().len(), 2);
+}
+
+#[test]
 fn native_trash_round_trip_in_private_workspace() {
     use terminal_tree::operations::{RestoreOutcome, Trash};
     let f = Fixture::new();

@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [file, tree]
-        group: [transfer-trash, restore-purge, archive, scoped-trash]
+        group: [transfer-trash, restore-purge, archive, scoped-trash, scoped-restore, scoped-purge]
         include:
           - fixture: file
             group: retained
@@ -60,6 +60,10 @@ jobs:
             cases=(extract-journal extract-directory extract-data extract-before-verify extract-before-publish extract-commit extract-before-sync extract-after-sync extract-done)
           elif [[ "$TT_GROUP" == scoped-trash ]]; then
             cases=(scoped-trash-journal scoped-trash-info-synced scoped-trash-commit scoped-trash-before-sync scoped-trash-after-sync scoped-trash-done scoped-first-trash-journal scoped-first-trash-done)
+          elif [[ "$TT_GROUP" == scoped-restore ]]; then
+            cases=(scoped-restore-journal scoped-restore-transfer-prepare scoped-restore-transfer-commit scoped-restore-move-before-sync scoped-restore-move-after-sync scoped-restore-move-done scoped-restore-info-before-sync scoped-restore-info-after-sync scoped-restore-done)
+          elif [[ "$TT_GROUP" == scoped-purge ]]; then
+            cases=(scoped-purge-journal scoped-purge-commit scoped-purge-entry-before-sync scoped-purge-entry-after-sync scoped-purge-data-synced scoped-purge-info-before-sync scoped-purge-info-after-sync scoped-purge-done)
           elif [[ "$TT_GROUP" == retained && "$TT_FIXTURE" == file ]]; then
             cases=(retained-prepare retained-verify retained-before-publish retained-commit retained-before-sync retained-after-sync retained-done)
           else
@@ -72,7 +76,7 @@ jobs:
           ns = runpy.run_path("tests/crash/run_vm_tests.py")
           groups = re.findall(r"^\s+cases=\(([^)]+)\)", Path(".github/workflows/rust-crash.yml").read_text(), re.M)
           all_cases = [case for group in groups for case in group.split()]
-          assert [len(g.split()) for g in groups] == [13, 13, 9, 8, 7]
+          assert [len(g.split()) for g in groups] == [13, 13, 9, 8, 9, 8, 7]
           assert sorted(all_cases) == sorted(ns["CASES"] + ns["PERSONAL_CASES"] + ns["ARCHIVE_CASES"] + ns["RETAINED_CASES"] + ns["SCOPED_CASES"])
           PY
           args=()

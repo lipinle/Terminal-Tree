@@ -51,6 +51,23 @@ SCOPED_CASES = (
     "scoped-trash-done",
     "scoped-first-trash-journal",
     "scoped-first-trash-done",
+    "scoped-restore-journal",
+    "scoped-restore-transfer-prepare",
+    "scoped-restore-transfer-commit",
+    "scoped-restore-move-before-sync",
+    "scoped-restore-move-after-sync",
+    "scoped-restore-move-done",
+    "scoped-restore-info-before-sync",
+    "scoped-restore-info-after-sync",
+    "scoped-restore-done",
+    "scoped-purge-journal",
+    "scoped-purge-commit",
+    "scoped-purge-entry-before-sync",
+    "scoped-purge-entry-after-sync",
+    "scoped-purge-data-synced",
+    "scoped-purge-info-before-sync",
+    "scoped-purge-info-after-sync",
+    "scoped-purge-done",
 )
 PERSONAL_CASES = (
     "trash-journal",
@@ -302,11 +319,23 @@ def verify_personal(case, fixture, marker=None, first_use=False):
           "restore" if case.startswith("restore-") else "permanent-delete")
     pending = list(JOURNAL.glob("*.pending.json"))
     done = list(JOURNAL.glob("*.done.json"))
-    completed = case.endswith("-done")
-    require(len(pending) == (0 if completed else 1) and len(done) == (1 if completed else 0),
-            "incorrect durable journal state")
-    record = read_record((done if completed else pending)[0], 1000)
-    require(record["operation"] == op, "incorrect journal operation")
+    completed = case in ("trash-done", "restore-done", "purge-done")
+    scoped_restore = bool(marker and marker.startswith("scoped-restore-"))
+    records = [(p, read_record(p, 1000)) for p in pending + done]
+    expected = {op: "done" if completed else "pending"}
+    if scoped_restore and case not in ("restore-journal", "restore-transfer-prepare"):
+        expected["move"] = ("pending" if case in (
+            "restore-transfer-commit", "restore-move-before-sync", "restore-move-after-sync")
+            else "done")
+    require(len(records) == len(expected), "incorrect durable journal count")
+    actual = {r["operation"]: "done" if p in done else "pending" for p, r in records}
+    require(actual == expected, "incorrect durable journal state")
+    record = next(r for _, r in records if r["operation"] == op)
+    if "move" in expected:
+        move = next(r for _, r in records if r["operation"] == "move")
+        require(move["source"] == str(TRASH / "files/source.bin")
+                and move["destination"] == str(SOURCE) and move["stage"] is None,
+                "incorrect nested move journal")
     item = Path(record["destination"]) if op == "native-trash" else TRASH / "files/source.bin"
     info = Path(record["stage"])
     require(item.parent == TRASH / "files" and info == TRASH / "info" / (item.name + ".trashinfo"),
@@ -341,12 +370,14 @@ def verify_personal(case, fixture, marker=None, first_use=False):
                 require(dst and meta, "synced Trash data missing")
         else:
             require(not dst or meta, "unrestored payload has no restore metadata")
-            if case == "restore-journal":
+            if case in ("restore-journal", "restore-transfer-prepare", "restore-transfer-commit"):
                 require(dst and meta, "restore changed before rename")
-            if case in ("restore-after-sync", "restore-info-before-sync",
-                        "restore-info-after-sync", "restore-done"):
+            if case in ("restore-after-sync", "restore-move-after-sync", "restore-move-done",
+                        "restore-info-before-sync", "restore-info-after-sync", "restore-done"):
                 require(src, "synced restored data missing")
-            if case in ("restore-journal", "restore-before-sync", "restore-after-sync"):
+            if case in ("restore-journal", "restore-before-sync", "restore-after-sync",
+                        "restore-transfer-prepare", "restore-transfer-commit",
+                        "restore-move-before-sync", "restore-move-after-sync", "restore-move-done"):
                 require(meta, "metadata removed before data sync")
             if case in ("restore-info-after-sync", "restore-done"):
                 require(not meta, "synced metadata removal lost")
@@ -357,18 +388,18 @@ def verify_personal(case, fixture, marker=None, first_use=False):
             require(all(k in baseline and v == baseline[k] for k, v in survivors.items()),
                     "unexpected or corrupted surviving purge entries")
             require(meta, "partial purge lost metadata")
-            if case == "purge-journal":
-                require(survivors == baseline, "purge changed before journal checkpoint")
+            if case in ("purge-journal", "purge-commit"):
+                require(survivors == baseline, "purge changed before deletion checkpoint")
             if case == "purge-entry-after-sync":
                 require(len(survivors) < len(baseline), "synced entry removal lost")
-        if case == "purge-journal":
+        if case in ("purge-journal", "purge-commit"):
             require(dst and meta, "purge changed before deletion")
         if case in ("purge-data-synced", "purge-info-before-sync",
                     "purge-info-after-sync", "purge-done"):
             require(not dst, "synced purge resurrected data")
         if case in ("purge-info-after-sync", "purge-done"):
             require(not meta, "synced metadata removal lost")
-        if case in ("purge-journal", "purge-entry-before-sync",
+        if case in ("purge-journal", "purge-commit", "purge-entry-before-sync",
                     "purge-entry-after-sync", "purge-data-synced"):
             require(meta, "purge metadata removed before data sync")
     print(f"TT_PASS {marker or case} source={src} trash={dst} info={meta} pending={len(pending)}", flush=True)

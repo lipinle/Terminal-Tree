@@ -38,7 +38,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           grep -Fx "version = \"$VERSION\"" rust/Cargo.toml
           workflows=(rust-development.yml rust-quality.yml rust-compat.yml rust.yml rust-crash.yml release-desktop.yml)
-          counts=(1 3 7 1 9 2)
+          counts=(1 3 7 1 13 2)
           native_run=
           for i in $(seq 0 5); do
             file=${workflows[$i]}
