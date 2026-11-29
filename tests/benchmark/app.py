@@ -669,8 +669,77 @@ def palette_resize_parity(binary):
     print("TT_PALETTE_RESIZE six hidden/clipped refusal and restored activation cases passed")
 
 
+def menu_resize_parity(binary):
+    """Shared menu chooser refuses hidden rows and clipped command labels."""
+    import signal
+
+    routes = (b"\r", b"\x1b[C", b"\x1b[<0;2;2M")
+    for height, width in ((2, 120), (26, 18)):
+        for action in routes:
+            with tempfile.TemporaryDirectory(prefix="tt-menu-resize-") as tmp:
+                root = Path(tmp)
+                sentinel = root / "file"
+                sentinel.write_bytes(b"unchanged")
+                master, slave = pty.openpty()
+                process = None
+                try:
+                    def resize(h, w):
+                        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                                    struct.pack("HHHH", h, w, 0, 0))
+                        if process is not None:
+                            os.kill(process.pid, signal.SIGWINCH)
+
+                    def step(keys, marker):
+                        os.write(master, keys)
+                        wait_output(master, process, marker)
+
+                    def drain():
+                        end = time.monotonic() + 0.2
+                        while time.monotonic() < end:
+                            if select.select([master], [], [], 0.02)[0]:
+                                os.read(master, 65536)
+
+                    resize(26, 120)
+                    before = termios.tcgetattr(slave)
+                    env = dict(os.environ, TERM="xterm-256color", HOME=str(root),
+                               XDG_CONFIG_HOME=str(root / ".config"),
+                               TT_APP_CONFIG_DIR=str(root / ".config" / "terminal-tree"))
+                    process = subprocess.Popen([binary, "--app", str(root)], cwd=root,
+                                               stdin=slave, stdout=slave, stderr=slave,
+                                               env=env)
+                    wait_output(master, process, b"Tree View")
+                    step(b"\x1b[<0;28;1M", b"Cycle preview mode (Alt+P)")
+                    drain()
+                    resize(height, width)
+                    wait_output(master, process, b"View")
+                    drain()
+                    step(action, b"View")
+                    drain()
+                    # The same menu remains active after the terminal grows.
+                    resize(26, 120)
+                    wait_output(master, process, b"Cycle preview mode (Alt+P)")
+                    drain()
+                    step(action, b"Preview [Info]")
+                    os.write(master, b"q")
+                    deadline = time.monotonic() + 8
+                    while process.poll() is None and time.monotonic() < deadline:
+                        if select.select([master], [], [], 0.1)[0]:
+                            os.read(master, 65536)
+                    assert process.poll() == 0
+                    assert termios.tcgetattr(slave) == before
+                    assert sentinel.read_bytes() == b"unchanged"
+                finally:
+                    if process is not None and process.poll() is None:
+                        process.kill()
+                        process.wait()
+                    os.close(master)
+                    os.close(slave)
+    print("TT_MENU_RESIZE six hidden/clipped refusal and restored activation cases passed")
+
+
 def main(binary):
     palette_resize_parity(binary)
+    menu_resize_parity(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
