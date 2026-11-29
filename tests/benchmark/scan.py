@@ -1,28 +1,15 @@
 #!/usr/bin/env python3
-"""Measure equivalent name-sorted directory scans and process startup.
+"""Measure native name-sorted directory scans and process startup.
 No timing assertion: CI machines and filesystem caches vary.
 """
 import argparse
 import json
 import math
-import os
 from pathlib import Path
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
-
-ROOT = Path(__file__).resolve().parents[2]
-PY_SCAN = """import sys
-sys.path.insert(0, sys.argv[1])
-import tree
-count = 0
-for _ in range(int(sys.argv[3])):
-    count += len(tree.scan(sys.argv[2], False, 'name', ''))
-print(count)
-"""
-
 
 def timed(cmd, expected, rounds, timeout=120):
     samples = []
@@ -70,25 +57,12 @@ def main():
             ("large_scan_startup", fixture, args.entries, 1),
             ("large_scan_10_repeats", fixture, args.entries, 10),
         ]:
-            py = [sys.executable, "-c", PY_SCAN, os.environ.get("TT_PYTHON_REFERENCE", str(ROOT/"legacy/python/src")), str(directory), str(repeats)]
             rust = [binary, "--scan-count", str(directory), str(repeats)]
-            # Warm both implementations and validate counts, then alternate order.
-            timed(py, entries*repeats, 1, args.timeout)
-            timed(rust, entries*repeats, 1, args.timeout)
-            p_samples, r_samples = [], []
-            for i in range(args.rounds):
-                pair = [(py, p_samples), (rust, r_samples)]
-                if i % 2: pair.reverse()
-                for command, samples in pair:
-                    samples.append(timed(command, entries*repeats, 1, args.timeout))
-            p_ms = statistics.median(p_samples)
-            r_ms = statistics.median(r_samples)
-            # Do not quantize timings before computing a ratio. Very short
-            # samples can round to zero; preserve raw finite samples for analysis.
-            result[label] = {"python_ms": round(p_ms, 3), "rust_ms": round(r_ms, 3),
-                             "python_over_rust": round(p_ms / r_ms, 2),
-                             "python_samples_ms": p_samples,
-                             "rust_samples_ms": r_samples}
+            timed(rust, entries * repeats, 1, args.timeout)
+            samples = [timed(rust, entries * repeats, 1, args.timeout)
+                       for _ in range(args.rounds)]
+            result[label] = {"rust_ms": statistics.median(samples),
+                             "rust_samples_ms": samples}
     print("TT_NATIVE_BENCHMARK " + json.dumps(result, sort_keys=True))
 
 

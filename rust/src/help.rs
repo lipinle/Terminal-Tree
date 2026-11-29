@@ -1,7 +1,7 @@
 //! In-app command reference. Keep this in sync with the actual event handlers.
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::{Color, Print, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -26,7 +26,7 @@ const TOPICS: &[Topic] = &[
             ("Left / Right", "Go to parent / enter selected folder."),
             ("Enter", "Enter a folder or open a regular file where a desktop opener is supported. Linux uses xdg-open / gio; macOS uses open. An external application may edit the file."),
             ("[ / ]", "Go backward / forward in navigation history."),
-            ("g", "Go to a path (native build). Relative paths, absolute paths and ~/ are supported. Enter accepts; Esc cancels."),
+            ("g", "Go to a path. Relative paths, absolute paths and ~/ are supported. Enter accepts; Esc cancels."),
             ("m / F4", "My Computer: choose Home, existing home Trash, File System or mounted media. Discovery does not grant write access."),
             ("q / Esc / Ctrl+C", "Exit the navigator outside a prompt or operation."),
             ("F1 / ?", "Open this guide."),
@@ -56,7 +56,9 @@ const TOPICS: &[Topic] = &[
         rows: &[
             ("Wheel up / down", "Move selection up / down."),
             ("Left click", "Select an entry; enter it if it is a folder."),
-            ("Right click", "Select an entry without entering."),
+            ("Right click", "Select an entry without entering (Browse); open context menu (App)."),
+            ("[Keys]", "Open the shared mouse keyboard in supported text fields. Apply edits the text; use the parent dialog to submit. Cancel preserves the original."),
+            ("[Focus] / [Files]", "Switch between the terminal panel and files without closing the shell."),
         ],
     },
     Topic {
@@ -232,10 +234,17 @@ fn topic(t: &Topic) -> io::Result<()> {
                     width
                 )),
                 MoveTo(0, h - 1),
-                Print(super::clip("Scroll / PgUp PgDn | Esc back", width))
+                Print(super::clip(
+                    "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back",
+                    width
+                ))
             )?;
         } else if h >= 2 {
-            queue!(out, MoveTo(0, h - 1), Print(super::clip("Esc back", width)))?;
+            queue!(
+                out,
+                MoveTo(0, h - 1),
+                Print(super::clip("[Back] | Esc back", width))
+            )?;
         }
         out.flush()?;
         drop(out);
@@ -262,6 +271,21 @@ fn topic(t: &Topic) -> io::Result<()> {
             Event::Mouse(m) => match m.kind {
                 MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                 MouseEventKind::ScrollDown => top = top.saturating_add(1),
+                MouseEventKind::Down(MouseButton::Left) if h >= 2 && m.row == h - 1 => {
+                    let footer = if h >= 4 {
+                        "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back"
+                    } else {
+                        "[Back] | Esc back"
+                    };
+                    if crate::dialog_controls::hit(width, m.column, footer, "[Back]") {
+                        return Ok(());
+                    }
+                    if crate::dialog_controls::hit(width, m.column, footer, "[Up]") {
+                        top = top.saturating_sub(cap);
+                    } else if crate::dialog_controls::hit(width, m.column, footer, "[Down]") {
+                        top = top.saturating_add(cap);
+                    }
+                }
                 _ => (),
             },
             _ => (),

@@ -18,15 +18,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Prepare pinned Python compatibility reference
-        run: |
-          set -euo pipefail
-          reference="$RUNNER_TEMP/tt-python-reference"
-          mkdir -p "$reference"
-          git fetch --no-tags --depth=1 origin da145f5b0799b1958cba09ca95c57c9bb2f3fede
-          git show da145f5b0799b1958cba09ca95c57c9bb2f3fede:legacy/python/src/tree.py > "$reference/tree.py"
-          test "$(git hash-object "$reference/tree.py")" = 3101ff8b3fdbbe0561c28a59f915ab751240e8a9
-          echo "TT_PYTHON_REFERENCE=$reference" >> "$GITHUB_ENV"
       - name: Cache Cargo registry downloads
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         continue-on-error: true
@@ -53,7 +44,7 @@ jobs:
           tar -C "$RUNNER_TEMP/tt-paranoid-preview/release" -czf "$RUNNER_TEMP/tt-edition-artifacts/terminal-tree-paranoid-preview.tar.gz" terminal-tree
       - name: Test actual limited filesystem, mount isolation and permissions
         run: bash tests/benchmark/mounted.sh
-      - name: Cross-language scan parity and terminal smoke test
+      - name: Independent scan oracle and terminal smoke test
         run: |
           python3 tests/benchmark/parity.py --binary rust/target/release/terminal-tree
       - name: Exercise read-only tree navigation through PTY
@@ -79,7 +70,7 @@ jobs:
           bash -n rust/integration-preview.sh
       - name: Verify side-by-side preview installation
         run: python3 tests/benchmark/install_preview.py
-      - name: Compare read-only scan and startup with Python
+      - name: Measure native scan and startup
         run: |
           python3 tests/benchmark/scan.py --binary rust/target/release/terminal-tree
       - name: Benchmark verified copy and move

@@ -4,13 +4,17 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import select
 import struct
+import shutil
 import subprocess
 import sys
 import tempfile
 import termios
+import time
 
 from parity import wait_output
+from visual_preview import pdf, png
 
 
 def session(binary, args, root, marker, steps, width=120):
@@ -30,7 +34,14 @@ def session(binary, args, root, marker, steps, width=120):
             os.write(master, keys)
             wait_output(master, process, expected)
         os.write(master, b"q")
-        assert process.wait(timeout=8) == 0
+        # Keep draining the PTY: a fast render can fill its output buffer
+        # after wait_output has already found the expected marker.
+        deadline = time.monotonic() + 8
+        tail = b""
+        while process.poll() is None and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                tail = (tail + os.read(master, 65536))[-4096:]
+        assert process.poll() == 0, f"navigator did not exit cleanly: {tail!r}"
         assert termios.tcgetattr(slave) == before
     finally:
         if process is not None and process.poll() is None:
@@ -43,6 +54,13 @@ def session(binary, args, root, marker, steps, width=120):
 def main(binary):
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
+        helper = os.environ.get("TT_TEST_VISUAL_HELPER")
+        if helper:
+            directory = root / ".local" / "bin"
+            directory.mkdir(mode=0o700, parents=True)
+            directory.parent.chmod(0o700)
+            shutil.copyfile(helper, directory / "tt-visual-preview")
+            (directory / "tt-visual-preview").chmod(0o700)
         (root / "file.txt").write_text("preview-content-marker\n")
         session(binary, [], root, b"preview-content-marker", [
             (b"\x1b[23~", b"Icon style"),
@@ -55,11 +73,11 @@ def main(binary):
             (b"\x1b[<80;25;5M", b"Zoom 2"),
             (b"\x1b[<81;25;5M", b"Zoom 1"),
             (b"\x1b[<0;106;2M", b"List View"),
-            (b"\x1b[<0;113;2M", b"Tree View"),
-            (b"\x1b[<0;51;4M", b"Size ^"),
-            (b"\x1bp", b"Preview [Properties]"),
+            (b"\x1b[<0;63;4M", "Size ↑".encode()),
+            (b"\x1bp", b"Preview [Info]"),
             (b"\x1bp", b"Preview [Hex]"),
-            (b"\x1bp", b"Preview [Content]"),
+            (b"\x1bp", b"Preview [Auto]"),
+            (b"\x1b[<0;113;2M", b"Tree View"),
             (b"\x1b[<0;83;2M", b"Location:"),
             (b"\x1b", b" > " + root.name.encode()),
             (b"\x1b[<0;90;2M", b"Filter: type text"),
@@ -94,8 +112,108 @@ def main(binary):
             (b"\x1bh", b"Terminal / Bash |"),
             (b"\x1b[<0;64;1M", b"[Terminal +]"),
             (b"\x1b[<0;64;1M", b"[Terminal -]"),
+            (b"\x1bs", b"Interactive shell uses OS permissions"),
+            (b"\x1b[B\r", b"Terminal / PTY *"),
+            (b"export TT_UI=kept; cd /\r", b"tt$"),
+            (b"printf '%s:%s\\n' \"$TT_UI\" \"$PWD\"\r", b"kept:/"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY *"),
+            (b"printf '%s\\n' \"$TT_UI\"\r", b"kept"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
+            (b"\x1bm", b"Terminal controls"),
+            (b"\r", b"Insert terminal text:"),
+            (b"printf 'guided:%s\\n' \"$TT_UI\"\r", b"Terminal / PTY |"),
+            (b"\x1bm", b"Terminal controls"),
+            (b"\x1b[B\r", b"guided:kept"),
+            (b"\x1bs", b"Close interactive shell?"),
+            (b"\x1b[B\r", b"Terminal / Bash |"),
         ])
-        session(binary, ["--app", str(root)], root, b"Files *", [], width=45)
+        session(binary, ["--browse", str(root)], root, b"Rust / read-only", [
+            (b"\x1b[A", b"Browse actions"),
+            (b"\x1b[B" * 6 + b"\r", b"[Keys]"),
+            (b"\x1b", b"[Menu]"),
+            (b"\x1b[<0;2;26M", b"Browse actions"),
+            (b"\x1b[<0;2;8M", b"[Keys]"),
+            (b"\x1b[<0;10;26M", b"[Menu]"),
+            (b"/", b"[Keys]"),
+            (b"\x1b[<0;20;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;2;5M", b"a_"),
+            (b"\x1b[<0;2;3M", b"filter: a"),
+            (b"\x1b[<0;10;26M", b"filter: "),
+            (b"g", b"Go to path:"),
+            (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;10;3M", b"Go to path:"),
+            (b"\x1b", b"Rust / read-only"),
+        ])
+        session(binary, ["--app", str(root)], root, b"Files *", [
+            (b"/", b"[Keys] [Accept] [Cancel]"),
+            (b"\x1b[<0;2;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;10;3M", b"[Keys] [Accept] [Cancel]"),
+            (b"\x1b[<0;20;26M", b"FILES ACTIVE"),
+        ], width=45)
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"1", b"Grid View"),
+            (b"2", b"List View"),
+            (b"3", b"Tree View"),
+            (b"\x1b[19~", b"Dual Pane"),
+            (b"0", b"Tree View"),
+            (b"1", b"Grid View"),
+            (b"\x1b[<0;86;1M", b"Tree View"),
+            (b"1", b"Grid View"),
+        ])
+        # Exercise the same actions with mouse-only and arrow-driven menus.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[<0;2;1M", b"Menu"),
+            (b"\x1b[<0;2;4M", b"List view (2)"),
+            (b"\x1b[<0;2;5M", b"List View"),
+            (b"\x1b[21~", b"Menu"),
+            (b"\x1b[B\x1b[B\r", b"Grid view (1)"),
+            (b"\x1b[B\x1b[B\r", b"Grid View"),
+            (b"\x0b", b"Command Palette"),
+            (b"\x1b[<0;2;26M", b"Grid View"),
+            (b"\x1b[<0;2;1M", b"Menu"),
+            (b"\x1b[<0;2;26M", b"Grid View"),
+        ])
+        # Arrow-only entry from the file browser, with no function keys.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[A", b"MENU ACTIVE"),
+            (b"\x1b[B", b"FILES ACTIVE"),
+            (b"\x1b[A", b"MENU ACTIVE"),
+            (b"\x1b[C", b"Enter/Right select"),
+            (b"\x1b[B\x1b[B\x1b[C", b"Grid view (1)"),
+            (b"\x1b[B\x1b[B\x1b[C", b"Grid View"),
+        ])
+        # Context menu and palette search are reachable without text keys.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[21;2~", b"File context menu"),
+            (b"\x1b", b"Tree View"),
+            (b"\x0b", b"Command Palette"),
+            (b"\x1b[A", b"Mouse keyboard"),
+            (b"\x1b[B\x1b[B\r", b"a_"),
+            (b"\x1b[A\x1b[A\r", b"Search: a"),
+            (b"\x1b", b"Tree View"),
+        ])
+        # All three input paths share the same bounded resize preferences.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x12", b"Resize panels"),
+            (b"\r", b"current 19"),
+            (b"\x1b[B\r", b"Sidebar width (columns): 12"),
+            (b"\x1b[<0;2;2M", b"current 12"),
+            (b"\x1b[<0;2;3M", b"Sidebar width (columns): 13"),
+            (b"\x1b", b"Tree View"),
+        ])
+        # At 120x26 the sidebar is 19 cells; the console begins at x=20,
+        # y=16 and ends above the three-line global status strip.
+        session(binary, ["--app", str(root)], root, b"Terminal / Bash |", [
+            (b"\x1b[<0;22;17M",b"[Terminal +]"),
+            (b"\x1bh",b"Terminal / Bash |"),
+            (b"\x1b[<0;21;18M",b"Terminal / Bash *"),
+            (b"\x1b",b"Terminal / Bash |"),
+        ])
+        session(binary, ["--app", str(root)], root, b"Modified (UTC)", [
+            (b"\x14",b"[2 "),
+            (b"\x1b[<0;34;3M",b"[1 "),
+        ],width=190)
         config = root / ".config"
         config.mkdir(mode=0o700)
         session(binary, ["--app", str(root)], root, b"Tree View", [
@@ -119,6 +237,25 @@ def main(binary):
             (b"\x1b[B", b"nested.txt"),
             (b"\r", b"Tree View"),
         ])
+        click_root = root / "mouse-fixture"
+        child = click_root / "child"
+        child.mkdir(parents=True)
+        (child / "double-click-marker.txt").write_text("test only")
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"2", b"List View"),
+            (b"\x1b[<0;30;5M\x1b[<0;30;5m\x1b[<0;30;5M",
+             b"double-click-marker.txt"),
+        ])
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"\x1b[C", b"Expanded tree:"),
+            (b"\x1b[<0;30;5M\x1b[<0;30;5m\x1b[<0;30;5M",
+             b" > child"),
+        ])
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"\x0f", b"Focus panel"),
+            (b"\x1b[B\x1b[B\r", b"PREVIEW ACTIVE"),
+            (b"\x1b[D", b"FILES ACTIVE"),
+        ])
         work, journal = root / "work", root / "journal"
         work.mkdir(mode=0o700)
         journal.mkdir(mode=0o700)
@@ -127,6 +264,8 @@ def main(binary):
         (work / "source").write_text("preserve me")
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
+                    (b" ", b"Marked: 1"),
+                    (b"A", b"Marked: 0"),
                     (b"\x03", b"Clipboard: 1 files"),
                     (b"\x1b[24~", b"Clipboard contents"),
                     (b"\x1b", b"Clipboard: 1 files"),
@@ -136,6 +275,51 @@ def main(binary):
                 ])
         assert (work / "source").read_text() == "preserve me"
         assert (work / "new-folder").is_dir()
+        mouse_work = root / "mouse-text-work"
+        mouse_journal = root / "mouse-text-journal"
+        mouse_work.mkdir(mode=0o700)
+        mouse_journal.mkdir(mode=0o700)
+        mouse_data = mouse_work / ".data"
+        mouse_data.mkdir(mode=0o700)
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"n", b"[Keys]"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;2;5M", b"a_"),
+                    (b"\x1b[<0;11;5M", b"ab_"),
+                    (b"\x1b[<0;2;3M", b"Name: ab_"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;92;4M", b"\x1b[2;1H_"),
+                    (b"\x1b[<0;10;3M", b"Name: ab_"),
+                    (b"\x1b[<0;116;26M", b"Create item"),
+                    (b"\x1b[<0;2;26M", b"Created"),
+                ])
+        assert (mouse_work / "ab").is_dir()
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"n", b"[Keys]"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;29;4M", "[ก]".encode()),
+                    (b"\x1b[<0;2;5M", "ก_".encode()),
+                    (b"\x1b[<0;20;10M", "ก่_".encode()),
+                    (b"\x1b[<0;2;3M", "Name: ก่_".encode()),
+                    (b"\x1b[<0;116;26M", b"Create item"),
+                    (b"\x1b[<0;2;26M", b"Created"),
+                ])
+        assert (mouse_work / "ก่").is_dir()
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"\x1b[A", b"MENU ACTIVE"),
+                    (b"\x1b[C", b"Enter/Right select"),
+                    (b"\x1b[B\x1b[C", b"New folder"),
+                    (b"\x1b[B" * 5 + b"\x1b[C", b"Name:"),
+                    (b"\x1b[A", b"Mouse keyboard"),
+                    (b"\x1b[B\x1b[B\r", b"a_"),
+                    (b"\x1b[A\x1b[A\r", b"Name: a_"),
+                    (b"\r", b"Create item"),
+                    (b"\r", b"Created"),
+                ])
+        assert (mouse_work / "a").is_dir()
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
                     (b"\x1b[19~", b"Dual Pane | Active: Left"),
@@ -154,6 +338,41 @@ def main(binary):
         assert (work / "new-folder" / "source").read_text() == "preserve me"
         assert (work / "source").read_text() == "preserve me"
         assert not list(journal.glob("*.pending.json"))
+        git = root / "git-ui-fixture"
+        git.mkdir()
+        subprocess.run(["/usr/bin/git","init","-b","main",str(git)],check=True,capture_output=True)
+        (git / "new.txt").write_text("git UI marker")
+        session(binary,["--app",str(git)],root,b"Tree View",[
+            (b"\x1bg",b"Trusted repository only"),
+            (b"\x1b[B\r",b"Git Manager |"),
+            (b"\r",b"Changes | left=staged"),
+            (b"\x1b",b"Git Manager |"),
+            (b"\x1b",b"Tree View"),
+        ])
+        image_disabled=root/"visual-disabled"
+        image_disabled.mkdir()
+        (image_disabled/"image.png").write_bytes(png)
+        session(binary,["--app",str(image_disabled)],root,b"Visual Preview:",[])
+        if os.environ.get("TT_TEST_VISUAL_PREVIEW")=="1":
+            image_dir=root/"visual-ui"
+            image_dir.mkdir()
+            (image_dir/"document.pdf").write_bytes(pdf)
+            (image_dir/"image.png").write_bytes(png)
+            session(binary,["--app",str(image_dir)],root,b"Tree View",[
+                (b"\x1b[<0;55;1M",b"Add-ons / Integrations"),
+                (b"\x1b[<0;2;5M",b"Visual Preview | Installed | Enabled"),
+                (b"\x1b",b"Page 1/2"),
+                (b"\x1b[B\x1b[A",b"Page 1/2"),
+                (b"\x1b[<65;100;8M",b"Page 2/2"),
+                (b"\x1b[<64;100;8M",b"Page 1/2"),
+                (b"\x1b[B",b"Thumbnail"),
+                (b"\x1bv",b"Expanded Preview"),
+                (b"\x1b[<0;23;26M",b"Open this file in your configured desktop application?"),
+                (b"\x1b",b"Expanded Preview"),
+                (b"\r",b"Open this file in your configured desktop application?"),
+                (b"\x1b",b"Expanded Preview"),
+                (b"\x1b[<0;2;26M",b"Thumbnail"),
+            ])
     print("TT_APP dashboard, preview, menus, compact layout and shared clipboard passed")
 
 

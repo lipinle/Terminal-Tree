@@ -2,7 +2,9 @@
 use crate::{clip, Terminal};
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    },
     queue,
     style::{Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -21,6 +23,49 @@ use terminal_tree::{
 };
 
 const TAB_LIMIT: usize = 4;
+const FOOTER: &str = "[Menu] | Up at top: menu | F10 menu | Tab focus | q exit";
+
+fn pane_menu(snapshot: bool, preferences: bool) -> io::Result<Option<Event>> {
+    let plain = KeyModifiers::NONE;
+    let mut actions = vec![
+        ("Expand / collapse selected", KeyCode::Enter, plain),
+        ("Switch pane", KeyCode::Tab, plain),
+        ("New tab", KeyCode::Char('n'), plain),
+        ("Previous tab", KeyCode::Char('['), plain),
+        ("Next tab", KeyCode::Char(']'), plain),
+        ("Close tab", KeyCode::Char('w'), plain),
+        ("Save bookmark", KeyCode::Char('b'), plain),
+        ("Bookmarks", KeyCode::Char('B'), plain),
+        ("Cycle theme", KeyCode::Char('t'), plain),
+        ("Configured navigation keys", KeyCode::Char('?'), plain),
+        ("Help", KeyCode::F(1), plain),
+    ];
+    #[cfg(all(feature = "native-ops", target_os = "linux"))]
+    actions.extend([
+        ("Find filename", KeyCode::Char('f'), plain),
+        ("Find text", KeyCode::Char('F'), plain),
+        ("File preview", KeyCode::F(3), plain),
+        ("Hex preview", KeyCode::F(8), plain),
+        ("Image preview", KeyCode::Char('I'), plain),
+        ("Archive listing", KeyCode::Char('A'), plain),
+        ("Companion tools", KeyCode::Char('p'), KeyModifiers::CONTROL),
+    ]);
+    if snapshot {
+        actions.push(("Export bookmark snapshot", KeyCode::Char('S'), plain));
+    }
+    if preferences && cfg!(feature = "native-ops") {
+        actions.push(("Save pane preferences", KeyCode::Char('T'), plain));
+    }
+    actions.push(("Exit", KeyCode::Char('q'), plain));
+    let labels: Vec<_> = actions
+        .iter()
+        .map(|(label, _, _)| label.to_string())
+        .collect();
+    Ok(crate::choose_menu("Pane actions", &labels)?.map(|i| {
+        let (_, code, modifiers) = actions[i];
+        Event::Key(KeyEvent::new(code, modifiers))
+    }))
+}
 
 #[derive(Clone, Copy)]
 struct Region {
@@ -79,7 +124,7 @@ fn draw(
     width: u16,
     height: u16,
     theme: Theme,
-    snapshot_enabled: bool,
+    _snapshot_enabled: bool,
 ) -> io::Result<Option<[Region; 2]>> {
     let mut out = io::stdout().lock();
     let limit = usize::from(width.saturating_sub(1));
@@ -191,14 +236,7 @@ fn draw(
         MoveTo(0, height - 2),
         Print(clip(message, limit)),
         MoveTo(0, height - 1),
-        Print(clip(
-            if snapshot_enabled {
-                "Tab focus | n new | [ ] switch | w close | b/B bookmarks | f/F find | p/F8/I/A preview | S export snapshot | ? keys | F1 help | t theme | q exit"
-            } else {
-                "Tab focus | n new | [ ] switch | w close | b/B bookmarks | f/F find | p/F8/I/A preview | ? keys | F1 help | t theme | q exit"
-            },
-            limit
-        )),
+        Print(clip(FOOTER, limit)),
         ResetColor
     )?;
     out.flush()?;
@@ -266,6 +304,7 @@ enum BookmarkChoice {
 }
 
 fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
+    const FOOTER: &str = "[Back] [Open] [Up] [Down] [Earlier] [Later] [Remove]";
     let mut selected = 0usize;
     let mut top = 0usize;
     loop {
@@ -275,19 +314,14 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
         let (width, height) = terminal::size()?;
         let limit = usize::from(width.saturating_sub(1));
         let cap = usize::from(height.saturating_sub(2)).max(1);
-        selected = selected.min(marks.paths().len() - 1);
-        if selected < top {
-            top = selected;
-        } else if selected >= top + cap {
-            top = selected + 1 - cap;
-        }
+        crate::dialog_controls::viewport(&mut selected, &mut top, marks.paths().len(), cap);
         let mut out = io::stdout().lock();
         queue!(
             out,
             ResetColor,
             MoveTo(0, 0),
             Clear(ClearType::All),
-            Print(clip("Bookmarks - session only", limit))
+            Print(clip("Bookmarks - session only | Right: actions", limit))
         )?;
         if height >= 3 {
             for (index, path) in marks.paths().iter().enumerate().skip(top).take(cap) {
@@ -305,28 +339,94 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
                     ResetColor
                 )?;
             }
-            queue!(
-                out,
-                MoveTo(0, height - 1),
-                Print(clip(
-                    "Up/Down | Enter open | J/K reorder | x remove | Esc back",
-                    limit
-                ))
-            )?;
+            queue!(out, MoveTo(0, height - 1), Print(clip(FOOTER, limit)))?;
         }
         out.flush()?;
         drop(out);
-        if let Event::Key(key) = event::read()? {
+        let event = event::read()?;
+        if matches!(event, Event::Mouse(_)) && terminal::size()? != (width, height) {
+            continue;
+        }
+        let input = match event {
+            Event::Mouse(m) if height >= 3 && m.modifiers == KeyModifiers::NONE => {
+                let code = match m.kind {
+                    MouseEventKind::ScrollUp => KeyCode::Up,
+                    MouseEventKind::ScrollDown => KeyCode::Down,
+                    MouseEventKind::Down(MouseButton::Left) if m.row == height - 1 => {
+                        let hit =
+                            |label| crate::dialog_controls::hit(limit, m.column, FOOTER, label);
+                        if hit("[Back]") {
+                            KeyCode::Esc
+                        } else if hit("[Open]") {
+                            KeyCode::Enter
+                        } else if hit("[Up]") {
+                            KeyCode::Up
+                        } else if hit("[Down]") {
+                            KeyCode::Down
+                        } else if hit("[Earlier]") {
+                            KeyCode::Char('K')
+                        } else if hit("[Later]") {
+                            KeyCode::Char('J')
+                        } else if hit("[Remove]") {
+                            KeyCode::Char('x')
+                        } else {
+                            continue;
+                        }
+                    }
+                    MouseEventKind::Down(MouseButton::Left)
+                        if m.row > 0 && m.row < height - 1 && usize::from(m.column) < limit =>
+                    {
+                        let index = top + usize::from(m.row - 1);
+                        if index < marks.paths().len() {
+                            selected = index;
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
+                Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+            }
+            other => other,
+        };
+        if let Event::Key(key) = input {
             if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
                 continue;
             }
             if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
                 return Ok(BookmarkChoice::Exit);
             }
-            match key.code {
-                KeyCode::Esc | KeyCode::Char('q') => return Ok(BookmarkChoice::Cancel),
-                KeyCode::Enter if height >= 3 => return Ok(BookmarkChoice::Open(selected)),
-                KeyCode::Char('x') if height >= 3 => {
+            if key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                continue;
+            }
+            let code = if key.code == KeyCode::Right && key.kind == KeyEventKind::Press {
+                let labels = [
+                    "Cancel".into(),
+                    "Open bookmark".into(),
+                    "Move earlier".into(),
+                    "Move later".into(),
+                    "Remove bookmark (keep directory)".into(),
+                ];
+                match crate::choose_menu("Bookmark actions", &labels)? {
+                    Some(1) => KeyCode::Enter,
+                    Some(2) => KeyCode::Char('K'),
+                    Some(3) => KeyCode::Char('J'),
+                    Some(4) => KeyCode::Char('x'),
+                    _ => continue,
+                }
+            } else {
+                key.code
+            };
+            match code {
+                KeyCode::Esc | KeyCode::Left | KeyCode::Char('q') => {
+                    return Ok(BookmarkChoice::Cancel)
+                }
+                KeyCode::Enter if height >= 3 && key.kind == KeyEventKind::Press => {
+                    return Ok(BookmarkChoice::Open(selected))
+                }
+                KeyCode::Char('x') if height >= 3 && key.kind == KeyEventKind::Press => {
                     marks
                         .remove(selected)
                         .map_err(|_| io::Error::other("invalid bookmark selection"))?;
@@ -343,11 +443,10 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
                         .map_err(|_| io::Error::other("invalid bookmark selection"))?;
                     selected += 1;
                 }
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(marks.paths().len() - 1),
-                KeyCode::Home => selected = 0,
-                KeyCode::End => selected = marks.paths().len() - 1,
-                _ => {}
+                code => {
+                    selected =
+                        crate::dialog_controls::navigate(selected, marks.paths().len(), cap, code);
+                }
             }
         }
     }
@@ -459,6 +558,7 @@ fn pane_help(
 ) -> io::Result<bool> {
     let mut lines = vec![
         "Navigation: use the configured bindings below.".into(),
+        "Up at first row / F10 / [Menu]: pane actions".into(),
         "Ctrl+P: eza, 7-Zip and trusted Git status tools (native Linux).".into(),
         keymap.summary(),
         "Tab: change focus | n: new tab | [ / ]: switch tabs | w: close tab".into(),
@@ -628,7 +728,44 @@ pub(crate) fn browse(
             theme,
             snapshot_out.is_some(),
         )?;
-        let result = match event::read()? {
+        let event = event::read()?;
+        let open_menu = match &event {
+            Event::Key(k) => {
+                k.kind == KeyEventKind::Press
+                    && k.modifiers == KeyModifiers::NONE
+                    && (k.code == KeyCode::F(10)
+                        || (layout.focused().selected() == 0
+                            && matches!(
+                                keymap.action(Binding {
+                                    code: k.code,
+                                    modifiers: k.modifiers,
+                                }),
+                                Some(Action::Up)
+                            )))
+            }
+            Event::Mouse(m) => {
+                regions.is_some()
+                    && m.row == height - 1
+                    && crate::dialog_controls::plain_click(m)
+                    && terminal::size()? == (width, height)
+                    && crate::dialog_controls::hit(
+                        usize::from(width.saturating_sub(1)),
+                        m.column,
+                        FOOTER,
+                        "[Menu]",
+                    )
+            }
+            _ => false,
+        };
+        let event = if open_menu {
+            let Some(action) = pane_menu(snapshot_out.is_some(), preferences.is_some())? else {
+                continue;
+            };
+            action
+        } else {
+            event
+        };
+        let result = match event {
             Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if key.code == KeyCode::Esc
                     || key.code == KeyCode::Char('q')
@@ -668,7 +805,9 @@ pub(crate) fn browse(
                         let model = layout.focused();
                         let selected = model.rows().get(model.selected()).map(|r| &r.entry);
                         let directory = match selected {
-                            Some(entry) if entry.directory && !entry.symlink => entry.path.as_path(),
+                            Some(entry) if entry.directory && !entry.symlink => {
+                                entry.path.as_path()
+                            }
                             Some(entry) => entry.path.parent().unwrap_or(model.root()),
                             None => model.root(),
                         };
@@ -754,9 +893,11 @@ pub(crate) fn browse(
                         code: key.code,
                         modifiers: key.modifiers,
                     }) {
-                        Some(action) => {
-                            navigate(layout.focused_mut(), action, usize::from(height - 4))
-                        }
+                        Some(action) => navigate(
+                            layout.focused_mut(),
+                            action,
+                            usize::from(height.saturating_sub(4)).max(1),
+                        ),
                         None => Ok(()),
                     },
                 }
@@ -766,6 +907,13 @@ pub(crate) fn browse(
                     continue;
                 }
                 if let Some(regions) = regions {
+                    if mouse.modifiers == KeyModifiers::NONE {
+                        match mouse.kind {
+                            MouseEventKind::ScrollUp => layout.focused_mut().shift(-1),
+                            MouseEventKind::ScrollDown => layout.focused_mut().shift(1),
+                            _ => (),
+                        }
+                    }
                     if let MouseEventKind::Down(MouseButton::Left | MouseButton::Right) = mouse.kind
                     {
                         for region in regions {

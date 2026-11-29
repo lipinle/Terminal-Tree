@@ -2,8 +2,8 @@
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
-        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-        MouseButton, MouseEventKind,
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseButton, MouseEventKind,
     },
     execute, queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
@@ -18,28 +18,51 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use terminal_tree::{display_name, scan, KindFilter, Model, Order};
 use unicode_width::UnicodeWidthChar;
+#[cfg(feature = "native-ops")]
+mod addons_ui;
 mod app_settings;
 mod command_palette;
 mod dashboard;
+mod dashboard_frame;
+mod dialog_controls;
 mod edition;
 mod file_icons;
+#[cfg(feature = "native-ops")]
+mod git_ui;
 mod help;
+mod line_edit;
+mod mouse_keyboard;
+#[cfg(feature = "native-ops")]
+mod native_graphics;
 mod panes_ui;
 mod places;
 mod platform;
 #[cfg(feature = "native-ops")]
+mod preview_worker;
+#[cfg(feature = "native-ops")]
+mod pty_shell;
+#[cfg(feature = "native-ops")]
 mod recovery;
 #[cfg(feature = "native-ops")]
 mod settings;
-mod tree_ui;
+#[cfg(feature = "native-ops")]
+mod shell_text;
+#[cfg(feature = "native-ops")]
+mod sixel;
 #[cfg(feature = "native-ops")]
 mod terminal_panel;
+mod text_prompt;
 #[cfg(feature = "native-ops")]
 mod tools_ui;
+mod tree_ui;
+#[cfg(feature = "native-ops")]
+mod visual_ui;
 #[cfg(feature = "native-ops")]
 mod worker;
 #[cfg(feature = "native-ops")]
 mod workspace;
+#[cfg(feature = "native-ops")]
+mod x11_overlay;
 
 fn clip(text: &str, limit: usize) -> String {
     let mut width = 0;
@@ -97,11 +120,20 @@ impl Terminal {
         terminal::enable_raw_mode()?;
         let guard = Self;
         execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture, Hide)?;
+        #[cfg(feature = "native-ops")]
+        if x11_overlay::requested() {
+            let _ = x11_overlay::supported();
+            execute!(io::stdout(), crossterm::event::EnableFocusChange)?;
+        }
         Ok(guard)
     }
 }
 impl Drop for Terminal {
     fn drop(&mut self) {
+        #[cfg(feature = "native-ops")]
+        if x11_overlay::requested() {
+            let _ = execute!(io::stdout(), crossterm::event::DisableFocusChange);
+        }
         let _ = execute!(
             io::stdout(),
             ResetColor,
@@ -113,13 +145,58 @@ impl Drop for Terminal {
     }
 }
 
+const FILTER_CONTROLS: &str = "[Accept] [Cancel] [Keys] | Filter: type text | Up: Keys";
+const BROWSE_CONTROLS: &str = "[Menu] | Up at top: menu | F10 menu | Arrows navigate | q exit";
+
+fn browse_menu(writable: bool) -> io::Result<Option<Event>> {
+    let plain = KeyModifiers::NONE;
+    let mut actions = vec![
+        ("Open selected", KeyCode::Enter, plain),
+        ("Parent directory", KeyCode::Left, plain),
+        ("Back", KeyCode::Char('['), plain),
+        ("Forward", KeyCode::Char(']'), plain),
+        ("Toggle hidden entries", KeyCode::Char('h'), plain),
+        ("Change sort order", KeyCode::Char('s'), plain),
+        ("Filter by name", KeyCode::Char('/'), plain),
+        ("Filter entry type", KeyCode::F(7), plain),
+        ("Go to path", KeyCode::Char('g'), plain),
+        ("Places", KeyCode::F(4), plain),
+        ("Refresh", KeyCode::F(5), plain),
+        ("Properties", KeyCode::Char('i'), plain),
+        ("Help", KeyCode::F(1), plain),
+    ];
+    #[cfg(feature = "native-ops")]
+    actions.extend([
+        ("File preview", KeyCode::F(3), plain),
+        ("Hex preview", KeyCode::F(8), plain),
+        ("Companion tools", KeyCode::Char('p'), KeyModifiers::CONTROL),
+    ]);
+    if writable {
+        actions.extend([
+            ("File actions (review required)", KeyCode::F(6), plain),
+            ("Toggle selected mark", KeyCode::Char(' '), plain),
+            ("Mark all", KeyCode::Char('a'), plain),
+            ("Clear marks", KeyCode::Char('A'), plain),
+        ]);
+    }
+    actions.push(("Exit", KeyCode::Char('q'), plain));
+    let labels: Vec<_> = actions
+        .iter()
+        .map(|(label, _, _)| label.to_string())
+        .collect();
+    Ok(choose_menu("Browse actions", &labels)?.map(|i| {
+        let (_, code, modifiers) = actions[i];
+        Event::Key(KeyEvent::new(code, modifiers))
+    }))
+}
+
 fn draw(
     model: &mut Model,
     message: &str,
     searching: bool,
     writable: bool,
     #[cfg(feature = "native-ops")] workspace: Option<&workspace::Workspace>,
-) -> io::Result<()> {
+) -> io::Result<(u16, u16)> {
     let (w, h) = terminal::size()?;
     let width = usize::from(w).saturating_sub(1);
     let mut out = io::stdout().lock();
@@ -139,7 +216,8 @@ fn draw(
         ResetColor
     )?;
     if h < 5 {
-        return out.flush();
+        out.flush()?;
+        return Ok((w, h));
     }
     let capacity = usize::from(h - 4);
     let (start, end) = model.viewport(capacity);
@@ -203,16 +281,15 @@ fn draw(
         MoveTo(0, h - 1),
         Print(clip(
             if searching {
-                "Filter: type text | Enter accept | Esc cancel"
-            } else if writable {
-                "F1 help | Ctrl+P tools | F6 actions | Space mark | c copy | x cut | v paste | q exit"
+                FILTER_CONTROLS
             } else {
-                "F1 help | ↑↓ select | ← parent | → enter | / filter | q exit | Ctrl+P tools"
+                BROWSE_CONTROLS
             },
             width
         ))
     )?;
-    out.flush()
+    out.flush()?;
+    Ok((w, h))
 }
 
 fn page(title: &str, lines: &[String]) -> io::Result<()> {
@@ -221,6 +298,7 @@ fn page(title: &str, lines: &[String]) -> io::Result<()> {
 
 // True means Ctrl+C requested leaving the enclosing navigator.
 fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> io::Result<bool> {
+    const FOOTER: &str = "[Close] [Up] [Down] | PgUp/PgDn | q/Esc close";
     let mut top = 0usize;
     loop {
         let (w, h) = terminal::size()?;
@@ -238,15 +316,33 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
                 queue!(out, MoveTo(0, (i + 1) as u16), Print(clip(line, width)))?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 1),
-                Print(clip("Up/Down | PgUp/PgDn | q/Esc close", width))
-            )?;
+            queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
         }
         out.flush()?;
         drop(out);
-        if let Event::Key(k) = event::read()? {
+        let input = event::read()?;
+        if let Event::Mouse(mouse) = input {
+            if terminal::size()? != (w, h) {
+                continue;
+            }
+            match mouse.kind {
+                MouseEventKind::ScrollUp => top = top.saturating_sub(1),
+                MouseEventKind::ScrollDown => top = top.saturating_add(1),
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 3 && mouse.row == h - 1 && dialog_controls::plain_click(&mouse) =>
+                {
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Close]") {
+                        return Ok(false);
+                    }
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
+                        top = top.saturating_sub(cap);
+                    } else if dialog_controls::hit(width, mouse.column, FOOTER, "[Down]") {
+                        top = top.saturating_add(cap);
+                    }
+                }
+                _ => (),
+            }
+        } else if let Event::Key(k) = input {
             if !matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
                 continue;
             }
@@ -256,7 +352,9 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
                 {
                     return Ok(true);
                 }
-                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter => return Ok(false),
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Left => {
+                    return Ok(false)
+                }
                 KeyCode::Up => top = top.saturating_sub(1),
                 KeyCode::Down => top = top.saturating_add(1),
                 KeyCode::PageUp => top = top.saturating_sub(cap),
@@ -269,6 +367,23 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
     }
 }
 fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
+    choose_with_navigation(title, lines, false)
+}
+
+fn choose_menu(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
+    choose_with_navigation(title, lines, true)
+}
+
+fn choose_with_navigation(
+    title: &str,
+    lines: &[String],
+    arrow_select: bool,
+) -> io::Result<Option<usize>> {
+    let footer = if arrow_select {
+        "[Back] [Up] [Down] | Up/Down | Enter/Right select | Esc/Left back"
+    } else {
+        "[Back] [Up] [Down] | Up/Down | Enter select | Esc/Left back"
+    };
     if lines.is_empty() {
         return Ok(None);
     }
@@ -278,11 +393,7 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
         let (w, h) = terminal::size()?;
         let width = usize::from(w).saturating_sub(1);
         let cap = usize::from(h).saturating_sub(2).max(1);
-        if selected < top {
-            top = selected;
-        } else if selected >= top + cap {
-            top = selected + 1 - cap;
-        }
+        dialog_controls::viewport(&mut selected, &mut top, lines.len(), cap);
         let mut out = io::stdout().lock();
         queue!(
             out,
@@ -298,21 +409,36 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                 }
                 queue!(out, Print(clip(line, width)), ResetColor)?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 1),
-                Print(clip("Up/Down | Enter select | Esc cancel", width))
-            )?;
+            queue!(out, MoveTo(0, h - 1), Print(clip(footer, width)))?;
         }
         out.flush()?;
         drop(out);
         let input = event::read()?;
         if let Event::Mouse(mouse) = input {
+            if terminal::size()? != (w, h) {
+                continue;
+            }
             match mouse.kind {
                 MouseEventKind::ScrollUp => selected = selected.saturating_sub(1),
                 MouseEventKind::ScrollDown => selected = (selected + 1).min(lines.len() - 1),
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 3 && mouse.row > 0 && mouse.row < h - 1 =>
+                    if h >= 3 && mouse.row == h - 1 && dialog_controls::plain_click(&mouse) =>
+                {
+                    if dialog_controls::hit(width, mouse.column, footer, "[Back]") {
+                        return Ok(None);
+                    }
+                    if dialog_controls::hit(width, mouse.column, footer, "[Up]") {
+                        selected = selected.saturating_sub(cap);
+                    } else if dialog_controls::hit(width, mouse.column, footer, "[Down]") {
+                        selected = (selected + cap).min(lines.len() - 1);
+                    }
+                }
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 3
+                        && mouse.row > 0
+                        && mouse.row < h - 1
+                        && dialog_controls::plain_click(&mouse)
+                        && usize::from(mouse.column) < width =>
                 {
                     let index = top + usize::from(mouse.row - 1);
                     if index < lines.len() {
@@ -328,16 +454,18 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
             if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
                 return Ok(None);
             }
+            if k.modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            {
+                continue;
+            }
             match k.code {
-                KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
-                KeyCode::Enter => return Ok(Some(selected)),
-                KeyCode::Up => selected = selected.saturating_sub(1),
-                KeyCode::Down => selected = (selected + 1).min(lines.len() - 1),
-                KeyCode::PageUp => selected = selected.saturating_sub(cap),
-                KeyCode::PageDown => selected = (selected + cap).min(lines.len() - 1),
-                KeyCode::Home => selected = 0,
-                KeyCode::End => selected = lines.len() - 1,
-                _ => (),
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
+                KeyCode::Right if arrow_select && k.kind == KeyEventKind::Press => {
+                    return Ok(Some(selected))
+                }
+                KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(selected)),
+                code => selected = dialog_controls::navigate(selected, lines.len(), cap, code),
             }
         }
     }
@@ -361,6 +489,7 @@ fn actions_menu(w: &mut workspace::Workspace, model: &mut Model) -> io::Result<O
         ('M', "Move one file across devices (retain original)"),
         ('N', "Bulk rename marked items"),
         ('V', "Paste one item (keep both)"),
+        ('O', "Recover verified retained copy to new path"),
     ];
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.to_string()).collect();
     if let Some(i) = choose("Actions - writes require review", &labels)? {
@@ -384,7 +513,9 @@ fn browse(
     #[cfg(feature = "native-ops")] workspace: Option<workspace::Workspace>,
 ) -> io::Result<Option<PathBuf>> {
     browse_with_layout(
-        path, return_on_enter, false,
+        path,
+        return_on_enter,
+        false,
         #[cfg(feature = "native-ops")]
         workspace,
     )
@@ -441,41 +572,85 @@ fn browse_with_layout(
         }
     }
     #[cfg(feature = "native-ops")]
-    if let Some(w)=&mut workspace { w.observe(&model); }
+    if let Some(w) = &mut workspace {
+        w.observe(&model);
+    }
     loop {
         #[cfg(feature = "native-ops")]
-        if let Some(ui)=&mut dashboard {
+        if let Some(ui) = &mut dashboard {
             if ui.tick_terminal()? {
                 match model.reload() {
-                    Ok(())=>{if let Some(w)=&mut workspace {w.observe_pane(&model);}},
-                    Err(error)=>message=display_name(std::ffi::OsStr::new(&error.to_string())),
+                    Ok(()) => {
+                        if let Some(w) = &mut workspace {
+                            w.observe_pane(&model);
+                        }
+                    }
+                    Err(error) => message = display_name(std::ffi::OsStr::new(&error.to_string())),
                 }
             }
         }
-        if let Some(ui) = &mut dashboard {
+        let browse_frame = if let Some(ui) = &mut dashboard {
             #[cfg(feature = "native-ops")]
             let clipboard = workspace.as_ref().map_or(0, |w| w.clipboard_count());
             #[cfg(not(feature = "native-ops"))]
             let clipboard = 0;
-            ui.draw(&mut model, &message, searching, writable, personal, clipboard, |path| {
-                #[cfg(feature = "native-ops")]
-                { workspace.as_ref().is_some_and(|w| w.marked(path)) }
-                #[cfg(not(feature = "native-ops"))]
-                { let _ = path; false }
-            })?;
+            #[cfg(feature = "native-ops")]
+            let marked_count = workspace.as_ref().map_or(0, |w| w.marked_count());
+            #[cfg(not(feature = "native-ops"))]
+            let marked_count = 0;
+            ui.draw(
+                &mut model,
+                dashboard::DrawStatus {
+                    message: &message,
+                    searching,
+                    writable,
+                    personal,
+                    clipboard,
+                    marked_count,
+                },
+                |path| {
+                    #[cfg(feature = "native-ops")]
+                    {
+                        workspace.as_ref().is_some_and(|w| w.marked(path))
+                    }
+                    #[cfg(not(feature = "native-ops"))]
+                    {
+                        let _ = path;
+                        false
+                    }
+                },
+            )?;
+            None
         } else {
-            draw(
+            Some(draw(
                 &mut model,
                 &message,
                 searching,
                 writable,
                 #[cfg(feature = "native-ops")]
                 workspace.as_ref(),
-            )?;
-        }
-        #[cfg(feature = "native-ops")]
-        if dashboard.as_ref().is_some_and(|ui|ui.terminal_running()) && !event::poll(std::time::Duration::from_millis(100))? { continue; }
-        let mut event = event::read()?;
+            )?)
+        };
+        let next_event = loop {
+            #[cfg(feature = "native-ops")]
+            if dashboard.as_ref().is_some_and(|ui| ui.needs_poll())
+                && !event::poll(std::time::Duration::from_millis(100))?
+            {
+                break None;
+            }
+            let input = event::read()?;
+            // Mouse motion without a button does not alter the dashboard.
+            // Drag, scroll, resize and all key events are still delivered.
+            if dashboard.is_some()
+                && matches!(&input,Event::Mouse(m) if m.kind==MouseEventKind::Moved)
+            {
+                continue;
+            }
+            break Some(input);
+        };
+        let Some(mut event) = next_event else {
+            continue;
+        };
         if let Some(ui) = &mut dashboard {
             let previous = model.directory.clone();
             event = ui.remap_input(event, searching);
@@ -497,6 +672,95 @@ fn browse_with_layout(
                 Err(error) => {
                     message = display_name(std::ffi::OsStr::new(&error.to_string()));
                     continue;
+                }
+            }
+        }
+        if let Some((w, h)) = browse_frame {
+            if matches!(event, Event::Mouse(_)) && terminal::size()? != (w, h) {
+                continue;
+            }
+            if !searching {
+                let open_menu = match &event {
+                    Event::Key(k) => {
+                        k.kind == KeyEventKind::Press
+                            && k.modifiers == KeyModifiers::NONE
+                            && (k.code == KeyCode::F(10)
+                                || (k.code == KeyCode::Up && model.selected == 0))
+                    }
+                    Event::Mouse(m) => {
+                        h >= 5
+                            && m.row == h - 1
+                            && dialog_controls::plain_click(m)
+                            && dialog_controls::hit(
+                                usize::from(w.saturating_sub(1)),
+                                m.column,
+                                BROWSE_CONTROLS,
+                                "[Menu]",
+                            )
+                    }
+                    _ => false,
+                };
+                if open_menu {
+                    let Some(action) = browse_menu(writable)? else {
+                        continue;
+                    };
+                    event = action;
+                }
+            }
+        }
+        if dashboard.is_none() && searching {
+            if matches!(&event, Event::Key(k)
+                if k.code == KeyCode::Up
+                    && k.modifiers == KeyModifiers::NONE
+                    && k.kind == KeyEventKind::Press)
+            {
+                let original = line_edit::LineEdit::new(model.query.clone());
+                if let Some(edit) = mouse_keyboard::edit(&original, "Filter", 4096)? {
+                    if let Err(error) = model.set_view(
+                        model.hidden,
+                        model.order,
+                        model.kind_filter,
+                        edit.into_string(),
+                    ) {
+                        message = display_name(std::ffi::OsStr::new(&error.to_string()));
+                    }
+                }
+                continue;
+            }
+            if let Event::Mouse(mouse) = &event {
+                let (w, h) = terminal::size()?;
+                let width = usize::from(w.saturating_sub(1));
+                if h >= 5
+                    && mouse.row == h - 1
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE
+                {
+                    let hit =
+                        |label| dialog_controls::hit(width, mouse.column, FILTER_CONTROLS, label);
+                    if hit("[Keys]") {
+                        let original = line_edit::LineEdit::new(model.query.clone());
+                        if let Some(edit) = mouse_keyboard::edit(&original, "Filter", 4096)? {
+                            if let Err(error) = model.set_view(
+                                model.hidden,
+                                model.order,
+                                model.kind_filter,
+                                edit.as_str().to_owned(),
+                            ) {
+                                message = display_name(std::ffi::OsStr::new(&error.to_string()));
+                            }
+                        }
+                        continue;
+                    }
+                    let code = if hit("[Accept]") {
+                        Some(KeyCode::Enter)
+                    } else if hit("[Cancel]") {
+                        Some(KeyCode::Esc)
+                    } else {
+                        None
+                    };
+                    if let Some(code) = code {
+                        event = Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+                    }
                 }
             }
         }
@@ -544,7 +808,13 @@ fn browse_with_layout(
                             query.pop();
                             model.set_view(model.hidden, model.order, model.kind_filter, query)
                         }
-                        KeyCode::Char(c) if !c.is_control() => {
+                        KeyCode::Char(c)
+                            if !c.is_control()
+                                && !key
+                                    .modifiers
+                                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                                && model.query.len() + c.len_utf8() <= 4096 =>
+                        {
                             let mut query = model.query.clone();
                             query.push(c);
                             model.set_view(model.hidden, model.order, model.kind_filter, query)
@@ -635,8 +905,7 @@ fn browse_with_layout(
                             searching = true;
                             Ok(())
                         }
-                        #[cfg(feature = "native-ops")]
-                        KeyCode::Char('g') => match workspace::prompt("Go to path:")? {
+                        KeyCode::Char('g') => match text_prompt::prompt("Go to path:")? {
                             None => Ok(()),
                             Some(s) if s.is_empty() => Ok(()),
                             Some(s) => {
@@ -828,7 +1097,9 @@ fn browse_with_layout(
         }
     }
     #[cfg(feature = "native-ops")]
-    if let Some(ui)=&mut dashboard { ui.save_on_exit(&model)?; }
+    if let Some(ui) = &mut dashboard {
+        ui.save_on_exit(&model)?;
+    }
     Ok(None)
 }
 
