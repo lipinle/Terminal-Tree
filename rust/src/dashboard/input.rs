@@ -172,6 +172,14 @@ impl State {
         let l = self.layout(w, h);
         if searching || self.location.is_some() {
             let row = if self.dual { h } else { full_h }.saturating_sub(1);
+            if matches!(&event, Event::Key(k)
+                if k.code == KeyCode::Up
+                    && k.modifiers == KeyModifiers::NONE
+                    && k.kind == KeyEventKind::Press)
+            {
+                self.edit_text_keys(model, searching)?;
+                return Ok(None);
+            }
             if let Event::Mouse(mouse) = &event {
                 if mouse.row == row
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -180,26 +188,7 @@ impl State {
                     let footer = self.controls(searching, writable, l.width);
                     let width = usize::from(l.width);
                     if crate::dialog_controls::hit(width, mouse.column, footer, "[Keys]") {
-                        if searching {
-                            let original = crate::line_edit::LineEdit::new(model.query.clone());
-                            if let Some(edit) =
-                                crate::mouse_keyboard::edit(&original, "Filter", 4096)?
-                            {
-                                model.set_view(
-                                    model.hidden,
-                                    model.order,
-                                    model.kind_filter,
-                                    edit.as_str().to_owned(),
-                                )?;
-                            }
-                        } else if let Some(original) = &self.location {
-                            if let Some(edit) =
-                                crate::mouse_keyboard::edit(original, "Location", 4096)?
-                            {
-                                self.location = Some(edit);
-                            }
-                        }
-                        self.frame_cache.invalidate();
+                        self.edit_text_keys(model, searching)?;
                         return Ok(None);
                     }
                     let code =
@@ -930,6 +919,26 @@ impl State {
             }
         }
         Ok(false)
+    }
+
+    fn edit_text_keys(&mut self, model: &mut Model, searching: bool) -> io::Result<()> {
+        if searching {
+            let original = crate::line_edit::LineEdit::new(model.query.clone());
+            if let Some(edit) = crate::mouse_keyboard::edit(&original, "Filter", 4096)? {
+                model.set_view(
+                    model.hidden,
+                    model.order,
+                    model.kind_filter,
+                    edit.into_string(),
+                )?;
+            }
+        } else if let Some(original) = &self.location {
+            if let Some(edit) = crate::mouse_keyboard::edit(original, "Location", 4096)? {
+                self.location = Some(edit);
+            }
+        }
+        self.frame_cache.invalidate();
+        Ok(())
     }
 
     fn handle_location_input(

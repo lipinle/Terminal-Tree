@@ -129,9 +129,7 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     selected = (selected + 1).min(rows.len().saturating_sub(1))
                 }
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 4
-                        && mouse.row == h - 1
-                        && mouse.modifiers == KeyModifiers::NONE =>
+                    if h >= 4 && mouse.row == h - 1 && mouse.modifiers == KeyModifiers::NONE =>
                 {
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
                         return Ok(None);

@@ -103,14 +103,14 @@ impl State {
             return if width < 54 {
                 "[Keys] [Accept] [Cancel] | Filter"
             } else {
-                "Filter: type text | [Accept] [Cancel] [Keys] | Enter/Esc"
+                "Filter: type text | [Accept] [Cancel] [Keys] | Up: Keys | Enter/Esc"
             };
         }
         if self.location.is_some() {
             return if width < 54 {
                 "[Keys] [Go] [Cancel] | Location"
             } else {
-                "Location: type path | [Go] [Cancel] [Keys] | Enter/Esc"
+                "Location: type path | [Go] [Cancel] [Keys] | Up: Keys | Enter/Esc"
             };
         }
         if self.menu_focused {

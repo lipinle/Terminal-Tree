@@ -14,6 +14,23 @@ use unicode_width::UnicodeWidthStr;
 
 const FOOTER: &str = "[Apply] [Cancel] [Prev] [Next]";
 const CELL: usize = 9;
+const FOOTER_BUTTONS: [(&str, u16); 4] =
+    [("[Apply]", 0), ("[Cancel]", 8), ("[Prev]", 17), ("[Next]", 24)];
+
+// Four footer buttons followed by all visible grid cells.
+fn move_focus(focus: usize, code: KeyCode, columns: usize, visible: usize) -> usize {
+    let end = visible + 3;
+    match code {
+        KeyCode::Left => focus.saturating_sub(1),
+        KeyCode::Right => (focus + 1).min(end),
+        KeyCode::Down if focus < 4 => (4 + focus).min(end),
+        KeyCode::Down => (focus + columns).min(end),
+        KeyCode::Up if focus < 4 => focus,
+        KeyCode::Up if focus < 4 + columns => (focus - 4).min(3),
+        KeyCode::Up => focus - columns,
+        _ => focus,
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -102,6 +119,7 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
     let mut mode = Mode::Lower;
     let mut hex = String::new();
     let mut page = 0usize;
+    let mut focus = 0usize;
     loop {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
@@ -111,10 +129,12 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
         let keys = buttons(mode);
         let last = keys.len().saturating_sub(1) / capacity;
         page = page.min(last);
+        let visible_count = (keys.len() - page * capacity).min(capacity);
+        focus = focus.min(visible_count + 3);
         let title = if matches!(mode, Mode::Unicode) {
             format!("U+{hex} | Mouse keyboard | {label}")
         } else {
-            format!("Mouse keyboard | {label}")
+            format!("Mouse keyboard | {label} | Arrows select; Enter activates")
         };
         let mut out = io::stdout().lock();
         queue!(
@@ -130,6 +150,15 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
         if usable {
             let footer = format!("{FOOTER} | {}/{}", page + 1, last + 1);
             queue!(out, MoveTo(0, 2), Print(crate::clip(&footer, width)))?;
+            if let Some((name, x)) = FOOTER_BUTTONS.get(focus) {
+                queue!(
+                    out,
+                    MoveTo(*x, 2),
+                    SetBackgroundColor(Color::Blue),
+                    Print(name),
+                    ResetColor
+                )?;
+            }
             let visible = keys.iter().skip(page * capacity).take(capacity);
             for (index, (name, _)) in visible.enumerate() {
                 let padding = " ".repeat(CELL.saturating_sub(name.width()));
@@ -139,7 +168,11 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
                         ((index % columns) * CELL) as u16,
                         (3 + index / columns) as u16
                     ),
-                    SetBackgroundColor(Color::DarkGrey),
+                    SetBackgroundColor(if focus == index + 4 {
+                        Color::Blue
+                    } else {
+                        Color::DarkGrey
+                    }),
                     Print(name),
                     Print(padding),
                     ResetColor
@@ -154,17 +187,53 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
         }
         out.flush()?;
         drop(out);
-        match event::read()? {
+        let event = match event::read()? {
+            Event::Key(k)
+                if usable
+                    && k.modifiers == KeyModifiers::NONE
+                    && matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat)
+                    && matches!(
+                        k.code,
+                        KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
+                    ) =>
+            {
+                focus = move_focus(focus, k.code, columns, visible_count);
+                continue;
+            }
+            Event::Key(k)
+                if usable
+                    && k.code == KeyCode::Enter
+                    && k.modifiers == KeyModifiers::NONE
+                    && k.kind == KeyEventKind::Press =>
+            {
+                let (column, row) = if let Some((_, x)) = FOOTER_BUTTONS.get(focus) {
+                    (*x, 2)
+                } else {
+                    let index = focus - 4;
+                    (
+                        ((index % columns) * CELL) as u16,
+                        (3 + index / columns) as u16,
+                    )
+                };
+                Event::Mouse(crossterm::event::MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                })
+            }
+            other => other,
+        };
+        match event {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if k.code == KeyCode::Esc
                     || (k.code == KeyCode::Char('c') && k.modifiers == KeyModifiers::CONTROL)
                 {
                     return Ok(None);
                 }
-                if k.code == KeyCode::Enter && k.kind == KeyEventKind::Press {
-                    return Ok(Some(input));
+                if k.code != KeyCode::Enter {
+                    input.edit(k, limit);
                 }
-                input.edit(k, limit);
             }
             Event::Mouse(mouse)
                 if mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -231,6 +300,31 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arrow_focus_reaches_footer_and_every_grid_cell() {
+        for columns in [1, 3, 13] {
+            for visible in [1, 7, 39] {
+                let mut focus = 0;
+                for expected in 1..=visible + 3 {
+                    focus = move_focus(focus, KeyCode::Right, columns, visible);
+                    assert_eq!(focus, expected);
+                }
+                assert_eq!(move_focus(focus, KeyCode::Right, columns, visible), focus);
+                for expected in (0..visible + 3).rev() {
+                    focus = move_focus(focus, KeyCode::Left, columns, visible);
+                    assert_eq!(focus, expected);
+                }
+            }
+        }
+        assert_eq!(move_focus(0, KeyCode::Down, 13, 39), 4);
+        assert_eq!(move_focus(4, KeyCode::Down, 13, 39), 17);
+        assert_eq!(move_focus(17, KeyCode::Up, 13, 39), 4);
+        assert_eq!(move_focus(4, KeyCode::Up, 13, 39), 0);
+        for (name, column) in FOOTER_BUTTONS {
+            assert!(crate::dialog_controls::hit(FOOTER.len(), column, FOOTER, name));
+        }
+    }
 
     #[test]
     fn keyboards_cover_latin_thai_punctuation_and_valid_scalars() {

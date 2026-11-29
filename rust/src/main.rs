@@ -145,7 +145,7 @@ impl Drop for Terminal {
     }
 }
 
-const FILTER_CONTROLS: &str = "[Accept] [Cancel] [Keys] | Filter: type text";
+const FILTER_CONTROLS: &str = "[Accept] [Cancel] [Keys] | Filter: type text | Up: Keys";
 
 fn draw(
     model: &mut Model,
@@ -620,6 +620,24 @@ fn browse_with_layout(
             }
         }
         if dashboard.is_none() && searching {
+            if matches!(&event, Event::Key(k)
+                if k.code == KeyCode::Up
+                    && k.modifiers == KeyModifiers::NONE
+                    && k.kind == KeyEventKind::Press)
+            {
+                let original = line_edit::LineEdit::new(model.query.clone());
+                if let Some(edit) = mouse_keyboard::edit(&original, "Filter", 4096)? {
+                    if let Err(error) = model.set_view(
+                        model.hidden,
+                        model.order,
+                        model.kind_filter,
+                        edit.into_string(),
+                    ) {
+                        message = display_name(std::ffi::OsStr::new(&error.to_string()));
+                    }
+                }
+                continue;
+            }
             if let Event::Mouse(mouse) = &event {
                 let (w, h) = terminal::size()?;
                 let width = usize::from(w.saturating_sub(1));

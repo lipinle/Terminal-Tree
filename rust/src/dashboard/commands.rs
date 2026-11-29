@@ -90,6 +90,11 @@ impl State {
                 ("Companion tools", KeyCode::Char('p'), KeyModifiers::CONTROL),
                 ("Git Manager (Alt+G)", KeyCode::Char('g'), KeyModifiers::ALT),
                 ("Help", KeyCode::F(1), plain),
+                (
+                    "Command Palette (Ctrl+K)",
+                    KeyCode::Char('k'),
+                    KeyModifiers::CONTROL,
+                ),
             ],
             5 => vec![("Settings Center", KeyCode::Char(','), KeyModifiers::CONTROL)],
             _ => vec![("Manage integrations", KeyCode::F(11), KeyModifiers::SHIFT)],
@@ -156,7 +161,9 @@ impl State {
         let mut labels = Vec::new();
         for (category, (name, _)) in MENUS.iter().enumerate() {
             for (label, key, mods) in self.commands(category, writable) {
-                if key == KeyCode::Null {
+                if key == KeyCode::Null
+                    || (key == KeyCode::Char('k') && mods == KeyModifiers::CONTROL)
+                {
                     continue;
                 }
                 labels.push(format!("{name} / {label}"));

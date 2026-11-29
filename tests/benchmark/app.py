@@ -275,6 +275,19 @@ def main(binary):
                     (b"\x1b[<0;2;26M", b"Created"),
                 ])
         assert (mouse_work / "ก่").is_dir()
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"\x1b[A", b"MENU ACTIVE"),
+                    (b"\x1b[C", b"Enter/Right select"),
+                    (b"\x1b[B\x1b[C", b"New folder"),
+                    (b"\x1b[B" * 5 + b"\x1b[C", b"Name:"),
+                    (b"\x1b[A", b"Mouse keyboard"),
+                    (b"\x1b[B\x1b[B\r", b"a_"),
+                    (b"\x1b[A\x1b[A\r", b"Name: a_"),
+                    (b"\r", b"Create item"),
+                    (b"\r", b"Created"),
+                ])
+        assert (mouse_work / "a").is_dir()
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
                     (b"\x1b[19~", b"Dual Pane | Active: Left"),
