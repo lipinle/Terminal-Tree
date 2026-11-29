@@ -71,6 +71,11 @@ impl State {
                 ("Filter by name (/)", KeyCode::Char('/'), plain),
                 ("Filter entry type (F7)", KeyCode::F(7), plain),
                 ("Icon style (F11)", KeyCode::F(11), plain),
+                (
+                    "Resize panels (Ctrl+R)",
+                    KeyCode::Char('r'),
+                    KeyModifiers::CONTROL,
+                ),
             ],
             3 => vec![
                 ("Parent (Backspace)", KeyCode::Backspace, plain),

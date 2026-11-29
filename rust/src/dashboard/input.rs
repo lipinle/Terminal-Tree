@@ -258,6 +258,13 @@ impl State {
                 self.choose_panel(model, l)?;
                 return Ok(None);
             }
+            if key.kind == KeyEventKind::Press
+                && key.modifiers == KeyModifiers::CONTROL
+                && key.code == KeyCode::Char('r')
+            {
+                self.resize_panels()?;
+                return Ok(None);
+            }
             if self.preview_focused && self.preview_keys(*key, l) {
                 return Ok(None);
             }

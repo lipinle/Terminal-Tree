@@ -172,6 +172,15 @@ def main(binary):
             (b"\x1b[B\x1b[B\x1b[C", b"Grid view (1)"),
             (b"\x1b[B\x1b[B\x1b[C", b"Grid View"),
         ])
+        # All three input paths share the same bounded resize preferences.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x12", b"Resize panels"),
+            (b"\r", b"current 19"),
+            (b"\x1b[B\r", b"Sidebar width (columns): 12"),
+            (b"\x1b[<0;2;2M", b"current 12"),
+            (b"\x1b[<0;2;3M", b"Sidebar width (columns): 13"),
+            (b"\x1b", b"Tree View"),
+        ])
         # At 120x26 the sidebar is 19 cells; the console begins at x=20,
         # y=16 and ends above the three-line global status strip.
         session(binary, ["--app", str(root)], root, b"Terminal / Bash |", [

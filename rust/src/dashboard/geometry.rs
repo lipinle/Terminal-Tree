@@ -62,6 +62,43 @@ pub(super) enum Divider {
     Terminal,
 }
 
+impl Divider {
+    fn bounds(self) -> (u16, u16) {
+        match self {
+            Self::Sidebar => (12, 48),
+            Self::Preview => (18, 45),
+            Self::Dual => (25, 75),
+            #[cfg(feature = "native-ops")]
+            Self::Terminal => (20, 60),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Sidebar => "Sidebar width (columns)",
+            Self::Preview => "Preview width (%)",
+            Self::Dual => "Left pane width (%)",
+            #[cfg(feature = "native-ops")]
+            Self::Terminal => "Terminal height (%)",
+        }
+    }
+
+    fn value(self, prefs: &mut crate::app_settings::Preferences) -> &mut u16 {
+        match self {
+            Self::Sidebar => &mut prefs.sidebar_width,
+            Self::Preview => &mut prefs.preview_percent,
+            Self::Dual => &mut prefs.dual_percent,
+            #[cfg(feature = "native-ops")]
+            Self::Terminal => &mut prefs.terminal_percent,
+        }
+    }
+
+    fn set(self, prefs: &mut crate::app_settings::Preferences, value: u16) {
+        let (min, max) = self.bounds();
+        *self.value(prefs) = value.clamp(min, max);
+    }
+}
+
 fn percent(width: u16, ratio: u16) -> u16 {
     (u32::from(width) * u32::from(ratio) / 100) as u16
 }
@@ -120,19 +157,76 @@ impl State {
         } else {
             (u32::from(x.min(width)) * 100 / u32::from(width)) as u16
         };
-        match divider {
-            Divider::Sidebar => self.prefs.sidebar_width = x.clamp(12, 48),
-            Divider::Preview => self.prefs.preview_percent = (100 - ratio).clamp(18, 45),
-            Divider::Dual => self.prefs.dual_percent = ratio.clamp(25, 75),
+        let value = match divider {
+            Divider::Sidebar => x,
+            Divider::Preview => 100 - ratio,
+            Divider::Dual => ratio,
             #[cfg(feature = "native-ops")]
             Divider::Terminal => {
-                if height > 0 {
-                    let top = if self.dual { y } else { y.saturating_add(3) };
-                    self.prefs.terminal_percent = (u32::from(height.saturating_sub(top)) * 100
-                        / u32::from(height))
-                    .clamp(20, 60) as u16;
+                if height == 0 {
+                    return;
+                }
+                let top = if self.dual { y } else { y.saturating_add(3) };
+                (u32::from(height.saturating_sub(top)) * 100 / u32::from(height)) as u16
+            }
+        };
+        divider.set(&mut self.prefs, value);
+    }
+
+    pub(super) fn resize_panels(&mut self) -> std::io::Result<()> {
+        let dividers = [
+            Divider::Sidebar,
+            Divider::Preview,
+            Divider::Dual,
+            #[cfg(feature = "native-ops")]
+            Divider::Terminal,
+        ];
+        // Keep portable and native menu contents consistent with available panels.
+        loop {
+            let labels: Vec<_> = dividers
+                .iter()
+                .map(|&d| format!("{}: {}", d.label(), d.value(&mut self.prefs)))
+                .collect();
+            let Some(index) = crate::choose_menu("Resize panels", &labels)? else {
+                return Ok(());
+            };
+            let divider = dividers[index];
+            let current = *divider.value(&mut self.prefs);
+            let (min, max) = divider.bounds();
+            let values: Vec<_> = (min..=max).filter(|&v| v != current).collect();
+            let mut labels = vec![format!("Keep current: {current}")];
+            labels.extend(values.iter().map(u16::to_string));
+            let title = format!("{} | current {current}", divider.label());
+            if let Some(index) = crate::choose_menu(&title, &labels)? {
+                if index > 0 {
+                    divider.set(&mut self.prefs, values[index - 1]);
+                    self.preview_key = None;
+                    self.frame_cache.invalidate();
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_sizes_share_drag_and_menu_limits() {
+        let mut state = State::new(None);
+        for divider in [Divider::Sidebar, Divider::Preview, Divider::Dual] {
+            let (min, max) = divider.bounds();
+            divider.set(&mut state.prefs, 0);
+            assert_eq!(*divider.value(&mut state.prefs), min);
+            divider.set(&mut state.prefs, u16::MAX);
+            assert_eq!(*divider.value(&mut state.prefs), max);
+        }
+        state.resize_drag(Divider::Sidebar, 0, 120, 0, 26);
+        assert_eq!(state.prefs.sidebar_width, 12);
+        state.resize_drag(Divider::Preview, 0, 120, 0, 26);
+        assert_eq!(state.prefs.preview_percent, 45);
+        state.resize_drag(Divider::Dual, 120, 120, 0, 26);
+        assert_eq!(state.prefs.dual_percent, 75);
     }
 }

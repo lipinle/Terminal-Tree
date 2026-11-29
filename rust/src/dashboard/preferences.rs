@@ -283,6 +283,7 @@ impl State {
                 "Reset layout / hide preview and terminal".into(),
                 format!("Terminal panel: {}", self.prefs.terminal_visible),
                 format!("List type column: {}", self.prefs.list_details),
+                "Resize panels".into(),
             ];
             match crate::choose("Settings / Display (Enter toggles)", &labels)? {
                 None => return Ok(()),
@@ -322,7 +323,9 @@ impl State {
                         self.terminal_panel.focused = false;
                     }
                 }
-                _ => self.prefs.list_details = !self.prefs.list_details,
+                Some(11) => self.prefs.list_details = !self.prefs.list_details,
+                Some(12) => self.resize_panels()?,
+                _ => (),
             }
         }
     }
