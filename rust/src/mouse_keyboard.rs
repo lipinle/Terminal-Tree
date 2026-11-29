@@ -2,7 +2,9 @@
 use crate::line_edit::LineEdit;
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    },
     queue,
     style::{Color, Print, ResetColor, SetBackgroundColor},
     terminal::{self, Clear, ClearType},
@@ -52,9 +54,11 @@ fn buttons(mode: Mode) -> Vec<(String, Action)> {
     .map(|(name, action)| (name.to_owned(), action))
     .collect::<Vec<_>>();
     if matches!(mode, Mode::Unicode) {
-        keys.extend("0123456789ABCDEF".chars().map(|c| {
-            (format!("[{c}]"), Action::Hex(c))
-        }));
+        keys.extend(
+            "0123456789ABCDEF"
+                .chars()
+                .map(|c| (format!("[{c}]"), Action::Hex(c))),
+        );
         keys.push(("[HexDel]".into(), Action::HexBack));
         keys.push(("[Insert]".into(), Action::Insert));
         return keys;
@@ -107,30 +111,27 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
         let keys = buttons(mode);
         let last = keys.len().saturating_sub(1) / capacity;
         page = page.min(last);
+        let title = if matches!(mode, Mode::Unicode) {
+            format!("U+{hex} | Mouse keyboard | {label}")
+        } else {
+            format!("Mouse keyboard | {label}")
+        };
         let mut out = io::stdout().lock();
         queue!(
             out,
             ResetColor,
             MoveTo(0, 0),
             Clear(ClearType::All),
-            Print(crate::clip(&format!("Mouse keyboard | {label}"), width))
+            Print(crate::clip(&title, width))
         )?;
         if h >= 2 {
             queue!(out, MoveTo(0, 1), Print(input.display(width)))?;
         }
         if usable {
-            let footer = format!(
-                "{FOOTER} | {}/{}{}",
-                page + 1,
-                last + 1,
-                if matches!(mode, Mode::Unicode) {
-                    format!(" | U+{hex}")
-                } else {
-                    String::new()
-                }
-            );
+            let footer = format!("{FOOTER} | {}/{}", page + 1, last + 1);
             queue!(out, MoveTo(0, 2), Print(crate::clip(&footer, width)))?;
-            for (index, (name, _)) in keys.iter().skip(page * capacity).take(capacity).enumerate() {
+            let visible = keys.iter().skip(page * capacity).take(capacity);
+            for (index, (name, _)) in visible.enumerate() {
                 let padding = " ".repeat(CELL.saturating_sub(name.width()));
                 queue!(
                     out,
@@ -187,9 +188,8 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
                     if column >= columns * CELL {
                         continue;
                     }
-                    let index = page * capacity
-                        + usize::from(mouse.row - 3) * columns
-                        + column / CELL;
+                    let offset = usize::from(mouse.row - 3) * columns + column / CELL;
+                    let index = page * capacity + offset;
                     if let Some((_, action)) = keys.get(index) {
                         match *action {
                             Action::Mode(next) => {
@@ -232,7 +232,8 @@ mod tests {
     #[test]
     fn keyboards_cover_latin_thai_punctuation_and_valid_scalars() {
         let contains = |mode, c| {
-            buttons(mode).iter().any(|(_, action)| {
+            let keys = buttons(mode);
+            keys.iter().any(|(_, action)| {
                 matches!(action, Action::Key(KeyCode::Char(value)) if *value == c)
             })
         };
@@ -245,7 +246,13 @@ mod tests {
         assert_eq!(unicode_scalar("D800"), None);
         assert_eq!(unicode_scalar("1B"), None);
         assert_eq!(unicode_scalar("110000"), None);
-        for mode in [Mode::Lower, Mode::Upper, Mode::Symbols, Mode::Thai, Mode::Unicode] {
+        for mode in [
+            Mode::Lower,
+            Mode::Upper,
+            Mode::Symbols,
+            Mode::Thai,
+            Mode::Unicode,
+        ] {
             assert!(buttons(mode).iter().all(|(name, _)| name.width() <= CELL));
         }
     }

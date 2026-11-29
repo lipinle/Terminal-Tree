@@ -227,7 +227,11 @@ def main(binary):
                     (b"\x1b[<0;109;26M", b"Mouse keyboard"),
                     (b"\x1b[<0;2;5M", b"a_"),
                     (b"\x1b[<0;11;5M", b"ab_"),
-                    (b"\x1b[<0;2;3M", b"Create item"),
+                    (b"\x1b[<0;2;3M", b"Name: ab_"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;92;4M", b"\x1b[2;1H_"),
+                    (b"\x1b[<0;10;3M", b"Name: ab_"),
+                    (b"\x1b[<0;116;26M", b"Create item"),
                     (b"\x1b[<0;2;26M", b"Created"),
                 ])
         assert (mouse_work / "ab").is_dir()

@@ -179,7 +179,9 @@ impl State {
                     if crate::dialog_controls::hit(width, mouse.column, footer, "[Keys]") {
                         if searching {
                             let original = crate::line_edit::LineEdit::new(model.query.clone());
-                            if let Some(edit) = crate::mouse_keyboard::edit(&original, "Filter", 4096)? {
+                            if let Some(edit) =
+                                crate::mouse_keyboard::edit(&original, "Filter", 4096)?
+                            {
                                 model.set_view(
                                     model.hidden,
                                     model.order,
@@ -188,7 +190,9 @@ impl State {
                                 )?;
                             }
                         } else if let Some(original) = &self.location {
-                            if let Some(edit) = crate::mouse_keyboard::edit(original, "Location", 4096)? {
+                            if let Some(edit) =
+                                crate::mouse_keyboard::edit(original, "Location", 4096)?
+                            {
                                 self.location = Some(edit);
                             }
                         }

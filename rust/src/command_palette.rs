@@ -134,7 +134,9 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     }
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Keys]") {
                         let original = crate::line_edit::LineEdit::new(query.clone());
-                        if let Some(edit) = crate::mouse_keyboard::edit(&original, "Command search", 128)? {
+                        if let Some(edit) =
+                            crate::mouse_keyboard::edit(&original, "Command search", 128)?
+                        {
                             query = edit.as_str().to_owned();
                             selected = 0;
                             top = 0;

@@ -58,6 +58,7 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
 pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
     const BUTTONS: &str = "[Cancel] [Clear] [Keys] [OK]";
     let mut input = crate::line_edit::LineEdit::default();
+    let mut standalone = false;
     loop {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
@@ -65,6 +66,14 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
         let field_width = buttons.map_or(width, |start| start - 1);
         let available = field_width.saturating_sub(label.len() + 1);
         let mut out = io::stdout().lock();
+        if standalone {
+            queue!(
+                out,
+                MoveTo(0, 0),
+                Clear(ClearType::All),
+                Print(super::clip("Text input | OK submits; Cancel aborts", width))
+            )?;
+        }
         queue!(
             out,
             MoveTo(0, h.saturating_sub(1)),
@@ -88,7 +97,8 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             Event::Mouse(mouse)
                 if h > 0
                     && mouse.row == h - 1
-                    && mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE =>
             {
                 let prefix = label.len() + 1;
                 let column = usize::from(mouse.column);
@@ -102,8 +112,13 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                         return Ok(None);
                     }
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Keys]") {
-                        return Ok(crate::mouse_keyboard::edit(&input, label, 4096)?
-                            .map(crate::line_edit::LineEdit::into_string));
+                        if let Some(edit) = crate::mouse_keyboard::edit(&input, label, 4096)? {
+                            input = edit;
+                        }
+                        // The keyboard repaints the terminal. Restore a clean prompt,
+                        // and require an independent submission even for typed confirmations.
+                        standalone = true;
+                        continue;
                     }
                     if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Clear]") {
                         input.clear();
@@ -214,7 +229,7 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
             KeyCode::Enter if top == end && quick && k.kind == KeyEventKind::Press => {
                 return Ok(true);
             }
-            KeyCode::Enter if top == end && !quick => {
+            KeyCode::Enter if top == end && !quick && k.kind == KeyEventKind::Press => {
                 return Ok(prompt(&format!("Type {word}:"))?.as_deref() == Some(word))
             }
             KeyCode::Enter | KeyCode::PageDown => top = top.saturating_add(cap).min(end),
