@@ -71,18 +71,11 @@ impl State {
             .map(|(label, key)| (label, key, KeyModifiers::NONE))
             .collect();
         if cfg!(feature = "native-ops") {
-            actions.extend([
-                (
-                    "eza: detailed listing",
-                    KeyCode::Char('e'),
-                    KeyModifiers::ALT,
-                ),
-                (
-                    "7-Zip: inspect archive",
-                    KeyCode::Char('z'),
-                    KeyModifiers::ALT,
-                ),
-            ]);
+            actions.push((
+                "7-Zip: inspect archive",
+                KeyCode::Char('z'),
+                KeyModifiers::ALT,
+            ));
         }
         let labels: Vec<_> = actions
             .iter()

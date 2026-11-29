@@ -150,11 +150,6 @@ impl State {
                     KeyModifiers::CONTROL,
                 ),
                 (
-                    "eza: detailed listing (Alt+E)",
-                    KeyCode::Char('e'),
-                    KeyModifiers::ALT,
-                ),
-                (
                     "7-Zip: inspect archive (Alt+Z)",
                     KeyCode::Char('z'),
                     KeyModifiers::ALT,

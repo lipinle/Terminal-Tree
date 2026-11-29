@@ -559,7 +559,7 @@ fn pane_help(
     let mut lines = vec![
         "Navigation: use the configured bindings below.".into(),
         "Up at first row / F10 / [Menu]: pane actions".into(),
-        "Ctrl+P: eza, 7-Zip and trusted Git status tools (native Linux).".into(),
+        "Ctrl+P: 7-Zip and trusted Git status tools (native Linux).".into(),
         keymap.summary(),
         "Tab: change focus | n: new tab | [ / ]: switch tabs | w: close tab".into(),
         "b: save bookmark | B: open bookmark menu | J/K reorder within menu".into(),

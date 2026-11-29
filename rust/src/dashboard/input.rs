@@ -294,7 +294,7 @@ impl State {
             {
                 self.expanded_tree = None;
                 self.side_focus = false;
-                crate::git_ui::show(&model.directory, self.prefs.companions[2])?;
+                crate::git_ui::show(&model.directory, self.prefs.companions[1])?;
                 model.reload()?;
                 self.pane_switched = true;
                 self.preview_key = None;
@@ -511,14 +511,14 @@ impl State {
                 if k.code == KeyCode::Char('g') && k.modifiers == KeyModifiers::ALT {
                     self.expanded_tree = None;
                     self.side_focus = false;
-                    crate::git_ui::show(&model.directory, self.prefs.companions[2])?;
+                    crate::git_ui::show(&model.directory, self.prefs.companions[1])?;
                     model.reload()?;
                     self.pane_switched = true;
                     self.preview_key = None;
                     return Ok(None);
                 }
                 #[cfg(feature = "native-ops")]
-                if k.modifiers == KeyModifiers::ALT && matches!(k.code, KeyCode::Char('e' | 'z')) {
+                if k.modifiers == KeyModifiers::ALT && k.code == KeyCode::Char('z') {
                     use terminal_tree::external_tools::Tool;
                     let selected = if let Some(tree) = &self.expanded_tree {
                         tree.rows()
@@ -527,19 +527,13 @@ impl State {
                     } else {
                         model.entries.get(model.selected).map(|e| e.path.clone())
                     };
-                    let tool = if k.code == KeyCode::Char('e') {
-                        Tool::Eza
-                    } else {
-                        Tool::SevenZip
-                    };
                     self.side_focus = false;
                     crate::tools_ui::show_tool(
-                        tool,
+                        Tool::SevenZip,
                         &model.directory,
                         selected.as_deref(),
                         self.prefs.companions,
                         &mut self.last_tool,
-                        self.prefs.show_icons && self.icons == crate::file_icons::Style::Seti,
                     )?;
                     return Ok(None);
                 }
@@ -551,7 +545,6 @@ impl State {
                         model.entries.get(model.selected).map(|e| e.path.as_path()),
                         self.prefs.companions,
                         &mut self.last_tool,
-                        self.prefs.show_icons && self.icons == crate::file_icons::Style::Seti,
                     )?;
                     return Ok(None);
                 }

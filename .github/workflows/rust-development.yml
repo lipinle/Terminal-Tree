@@ -74,7 +74,7 @@ jobs:
         run: cargo test --locked --manifest-path rust/Cargo.toml --no-default-features
       - name: Install companion tools for integration tests
         run: |
-          packages=(eza 7zip git xvfb xauth xterm xdotool imagemagick fonts-dejavu-core nano bubblewrap)
+          packages=(7zip git xvfb xauth xterm xdotool imagemagick fonts-dejavu-core nano bubblewrap)
           missing=()
           for package in "${packages[@]}"; do
             if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null) != 'install ok installed' ]]; then

@@ -17,7 +17,7 @@ pub struct Preferences {
     pub file_colors: bool,
     pub status_details: bool,
     #[cfg(feature = "native-ops")]
-    pub companions: [bool; 3],
+    pub companions: [bool; 2],
     #[cfg(feature = "native-ops")]
     pub visual_preview: bool,
     pub list_details: bool,
@@ -58,7 +58,7 @@ impl Default for Preferences {
             file_colors: true,
             status_details: true,
             #[cfg(feature = "native-ops")]
-            companions: [true; 3],
+            companions: [true; 2],
             #[cfg(feature = "native-ops")]
             visual_preview: false,
             list_details: true,
@@ -176,12 +176,13 @@ impl Preferences {
         view: &str,
         zoom: usize,
     ) -> serde_json::Value {
+        // Keep the reserved first disk slot false for rollback compatibility.
         serde_json::json!({
             "version":1, "foreground":encode_color(self.foreground), "background":encode_color(self.background),
             "accent":encode_color(self.accent), "selection":encode_color(self.selection),
             "sidebar":self.sidebar, "toolbar":self.toolbar, "show_icons":self.show_icons,
             "file_colors":self.file_colors, "status_details":self.status_details,
-            "companions":self.companions, "visual_preview":self.visual_preview, "list_details":self.list_details, "custom":self.custom, "autosave":self.autosave, "icons":icons.name(), "preview":preview,
+            "companions":[false, self.companions[0], self.companions[1]], "visual_preview":self.visual_preview, "list_details":self.list_details, "custom":self.custom, "autosave":self.autosave, "icons":icons.name(), "preview":preview,
             "view":view, "zoom":zoom, "sidebar_width":self.sidebar_width,
             "preview_percent":self.preview_percent, "dual_percent":self.dual_percent,
             "navigation":self.navigation
@@ -206,10 +207,11 @@ impl Preferences {
         };
         let list = v["companions"]
             .as_array()
-            .filter(|a| a.len() == 3)
+            .filter(|a| matches!(a.len(), 2 | 3))
             .ok_or_else(|| io::Error::other("invalid companions"))?;
-        let mut companions = [false; 3];
-        for (i, item) in list.iter().enumerate() {
+        // Older preferences have a retired first slot; retain the two remaining toggles.
+        let mut companions = [false; 2];
+        for (i, item) in list[list.len() - 2..].iter().enumerate() {
             companions[i] = item
                 .as_bool()
                 .ok_or_else(|| io::Error::other("invalid companion toggle"))?;
@@ -357,7 +359,7 @@ mod tests {
     fn preferences_round_trip_and_reject_invalid_pack() {
         let p = Preferences {
             foreground: parse_color("#abcdef").unwrap(),
-            companions: [true, false, true],
+            companions: [false, true],
             custom: parse_pack(&serde_json::json!({"rs":"R","zip":"Z"})).unwrap(),
             ..Preferences::default()
         };
@@ -365,6 +367,18 @@ mod tests {
         let (q, style, preview, view, zoom) = Preferences::decode(&value).unwrap();
         assert_eq!(q.foreground, p.foreground);
         assert_eq!(q.companions, p.companions);
+        assert_eq!(value["companions"], serde_json::json!([false, false, true]));
+        let mut compact = value.clone();
+        compact["companions"] = serde_json::json!([false, true]);
+        let (migrated, _, _, _, _) = Preferences::decode(&compact).unwrap();
+        assert_eq!(migrated.companions, [false, true]);
+        let mut legacy = value.clone();
+        legacy["companions"] = serde_json::json!([true, false, true]);
+        let (migrated, _, _, _, _) = Preferences::decode(&legacy).unwrap();
+        assert_eq!(migrated.companions, [false, true]);
+        legacy["companions"] = serde_json::json!([false, true, false]);
+        let (migrated, _, _, _, _) = Preferences::decode(&legacy).unwrap();
+        assert_eq!(migrated.companions, [true, false]);
         assert_eq!(q.icon(Path::new("a.rs"), false, false, style).0, "R");
         assert_ne!(q.icon(Path::new("a.rs"), true, false, style).0, "R");
         assert!(!preview);

@@ -11,7 +11,7 @@ Browse files, organize folders, inspect documents and work with Git — without 
 [![Linux](https://img.shields.io/badge/Linux-native-FCC624?style=flat-square&logo=linux&logoColor=black)](#system-requirements)
 [![License](https://img.shields.io/badge/License-MIT-2563eb?style=flat-square)](LICENSE)
 
-[Download](#install) · [Features](#features) · [Compatibility](#terminal-compatibility) · [Update & Uninstall](#update-and-uninstall) · [Add-ons](#add-ons) · [Troubleshooting](#help-and-troubleshooting)
+[Download](#install) · [Features](#features) · [Compatibility](#terminal-compatibility) · [Update & Uninstall](#update-and-uninstall) · [Fonts](#fonts-and-file-icons) · [Add-ons](#add-ons) · [Troubleshooting](#help-and-troubleshooting)
 
 </div>
 
@@ -215,6 +215,14 @@ Terminal shortcuts may take priority over application shortcuts. Use the on-scre
 
 See [release acceptance checks](tests/P0-ACCEPTANCE.md) for remaining validation gates.
 
+## Fonts and file icons
+
+Terminal Tree renders its own icons and colors. Use any monospace terminal font for normal browsing; no external listing utility is needed.
+
+For richer file-type glyphs, install a **Nerd Font Mono** from [Nerd Fonts](https://www.nerdfonts.com/font-downloads), for example JetBrainsMono Nerd Font Mono, CaskaydiaCove Nerd Font Mono or Hack Nerd Font Mono. Select that font in your terminal emulator settings, then press **F11** in Terminal Tree and select **Seti**. You can also start with `TT_ICON_STYLE=nerd terminal-tree --app`.
+
+Unicode is the default; ASCII is the fallback for missing glyphs or limited terminals. Fonts are optional, user-installed and not bundled. Font family and point size are controlled by the emulator, not Terminal Tree. See [icon notices](ICON-NOTICES.md) for licensing.
+
 <a id="add-ons"></a>
 
 ## 🧩 Add-ons
@@ -223,7 +231,6 @@ Add-ons are optional. Terminal Tree works without them and does not install exte
 
 | Add-on | What it does |
 | :--- | :--- |
-| eza | Detailed directory listing |
 | 7-Zip | Inspect archive contents |
 | Git | Status, diffs, history, staging, local commits and branches |
 | Visual Preview | Display PNG, JPEG, WebP, GIF, BMP and PDF |
@@ -232,7 +239,7 @@ Add-ons are optional. Terminal Tree works without them and does not install exte
 Install the external companion packages on Ubuntu or Linux Mint:
 
 ~~~bash
-sudo apt install eza 7zip git
+sudo apt install 7zip git
 ~~~
 
 Older distributions may provide `p7zip-full` instead of `7zip`. Package availability varies.
@@ -256,7 +263,7 @@ See [companion tools](OPTIONAL-TOOLS.md) for external program setup.
 | Problem | What to try |
 | :--- | :--- |
 | Image shows as text or blocks | Install and enable Visual Preview; check graphics backend |
-| Icons are missing | Select Unicode or ASCII in Settings → Icons |
+| Icons are missing | Select a Nerd Font Mono in your terminal and Seti in Settings → Icons, or switch to Unicode / ASCII |
 | Panels are hidden | Enlarge the terminal, or check Settings → Display |
 | Copy or rename is unavailable | Open an explicitly scoped workspace |
 | Settings are not saved | Settings → Save application preferences |

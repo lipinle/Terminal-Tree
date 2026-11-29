@@ -908,8 +908,7 @@ def companion_actions(binary):
     """Real companion success/refusal routes in an isolated read-only fixture."""
     import zipfile
 
-    if not (Path("/usr/bin/eza").is_file() and
-            any(Path(path).is_file() for path in ("/usr/bin/7zz", "/usr/bin/7z"))):
+    if not any(Path(path).is_file() for path in ("/usr/bin/7zz", "/usr/bin/7z")):
         print("TT_COMPANION_ACTIONS skipped: distribution tools unavailable")
         return
     with tempfile.TemporaryDirectory(prefix="tt-companion-ui-") as tmp:
@@ -919,18 +918,16 @@ def companion_actions(binary):
             fixture.writestr("member.txt", "preserve me")
         original = archive.read_bytes()
         session(binary, ["--app", str(root)], root, b"Tree View", [
-            (b"\x1be", b"eza directory listing"),
-            (b"\x1b", b"Tree View"),
             (b"\x1bz", b"member.txt"),
             (b"\x1b", b"Tree View"),
             (b"\x0b", b"Command Palette"),
-            (b"eza", b"eza: detailed listing"),
-            (b"\r", b"eza directory listing"),
+            (b"7-zip", b"7-Zip: inspect archive"),
+            (b"\r", b"member.txt"),
             (b"\x1b", b"Tree View"),
         ])
         assert archive.read_bytes() == original
         assert not (root / "member.txt").exists()
-    print("TT_COMPANION_ACTIONS real eza and ZIP inspection passed")
+    print("TT_COMPANION_ACTIONS real ZIP inspection passed")
 
 
 def settings_layout(binary):
@@ -954,11 +951,11 @@ def settings_layout(binary):
             (b"\x1b[<0;2;26M", b"Tree View"),
         ])
         session(binary, ["--app", str(root)], root, b"Tree View", [
-            (b"\x1b[<0;55;1M", b"Selected: eza"),
+            (b"\x1b[<0;55;1M", b"Selected: 7-Zip"),
             ((5, 18), b"[Back] | Enlarge"),
             (b"\r", b"[Back] | Enlarge"),
-            ((26, 120), b"Selected: eza"),
-            (b"\x1b[B", b"Selected: 7-Zip"),
+            ((26, 120), b"Selected: 7-Zip"),
+            (b"\x1b[B", b"Selected: Git"),
             (b"\x1b", b"Tree View"),
         ])
         assert sentinel.read_bytes() == b"preserve"
@@ -1089,13 +1086,13 @@ def main(binary):
             (b"\x10", b"disabled in application settings"),
             (b"\r", b"Companion disabled"),
             (b"\x1b", b"Icons: ASCII"),
-            (b"\x1be", b"Companion disabled"),
+            (b"\x1bz", b"Companion disabled"),
             (b"\x1b", b"Icons: ASCII"),
             (b"\x1b[<0;55;1M", b"Add-ons / Integrations"),
-            (b"\x1b[B", b"Selected: 7-Zip"),
+            (b"\x1b[B", b"Selected: Git"),
             (b"\r", b"Disabled"),
             (b"\x1b", b"Icons: ASCII"),
-            (b"\x1bz", b"Companion disabled"),
+            (b"\x1bg", b"Git disabled"),
             (b"\x1b", b"Icons: ASCII"),
             (b"\x1b[<0;45;1M", b"Settings Center"),
             (b"\x1b[B", b"Icons / style and import"),

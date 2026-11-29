@@ -1,21 +1,18 @@
 //! Companion tools menu shared by the single and dual navigators.
-use crossterm::style::Color;
 use std::{fs, io, path::Path};
 use terminal_tree::external_tools::{self, Tool};
 
 pub fn show(directory: &Path, selected: Option<&Path>) -> io::Result<()> {
-    show_filtered(directory, selected, [true; 3], &mut None, false)
+    show_filtered(directory, selected, [true; 2], &mut None)
 }
 
 pub fn show_filtered(
     directory: &Path,
     selected: Option<&Path>,
-    enabled: [bool; 3],
+    enabled: [bool; 2],
     last: &mut Option<String>,
-    eza_icons: bool,
 ) -> io::Result<()> {
     let entries = [
-        (Tool::Eza, "detailed directory listing"),
         (Tool::SevenZip, "inspect selected archive (read-only)"),
         (Tool::Git, "status of trusted repository"),
     ];
@@ -35,7 +32,7 @@ pub fn show_filtered(
         .collect();
     labels.push("Check installed tools / installation help".into());
     if selected.is_none() {
-        labels[1].push_str(" — select an archive first");
+        labels[0].push_str(" — select an archive first");
     }
     let Some(choice) = super::choose_menu("Tools | Esc cancel", &labels)? else {
         return Ok(());
@@ -43,7 +40,7 @@ pub fn show_filtered(
     let Some((tool, _)) = entries.get(choice) else {
         return installation_help();
     };
-    show_tool(*tool, directory, selected, enabled, last, eza_icons)
+    show_tool(*tool, directory, selected, enabled, last)
 }
 
 /// Direct actions and the companion chooser share exactly the same policy.
@@ -51,14 +48,12 @@ pub fn show_tool(
     tool: Tool,
     directory: &Path,
     selected: Option<&Path>,
-    enabled: [bool; 3],
+    enabled: [bool; 2],
     last: &mut Option<String>,
-    eza_icons: bool,
 ) -> io::Result<()> {
     let choice = match tool {
-        Tool::Eza => 0,
-        Tool::SevenZip => 1,
-        Tool::Git => 2,
+        Tool::SevenZip => 0,
+        Tool::Git => 1,
     };
     if !enabled[choice] {
         return super::page(
@@ -107,8 +102,6 @@ pub fn show_tool(
         Print(format!("Running {name} (foreground)"))
     )?;
     let result = match tool {
-        Tool::Eza => external_tools::eza_listing(directory, eza_icons)
-            .map(|lines| ("eza directory listing", lines)),
         Tool::SevenZip => selected
             .ok_or_else(|| io::Error::other("select an archive"))
             .and_then(|path| external_tools::archive_listing(path, false))
@@ -118,11 +111,7 @@ pub fn show_tool(
     match result {
         Ok((title, lines)) => {
             *last = Some(format!("{name}: completed"));
-            if matches!(tool, Tool::Eza) {
-                super::page_with_style(title, &lines, false, eza_row_color).map(|_| ())
-            } else {
-                super::page(title, &lines)
-            }
+            super::page(title, &lines)
         }
         Err(error) => {
             *last = Some(format!("{name}: failed"));
@@ -137,49 +126,17 @@ pub fn show_tool(
     }
 }
 
-// Only native color constants are emitted. Companion data stays escaped text.
-fn eza_row_color(line: &str) -> Option<Color> {
-    match line.as_bytes().first() {
-        Some(b'd') => Some(Color::Blue),
-        Some(b'l') => Some(Color::Cyan),
-        Some(b'-' | b'.')
-            if line
-                .as_bytes()
-                .get(1..10)
-                .is_some_and(|mode| mode.contains(&b'x')) =>
-        {
-            Some(Color::Green)
-        }
-        _ => None,
-    }
-}
-
 fn installation_help() -> io::Result<()> {
     let mut lines = external_tools::availability();
     lines.extend([
         String::new(),
         "All companions are optional and independently installed.".into(),
         "Linux Mint / Ubuntu (package availability varies):".into(),
-        "  sudo apt install eza 7zip git".into(),
+        "  sudo apt install 7zip git".into(),
         "  Older distributions may provide p7zip-full instead of 7zip.".into(),
         "Terminal Tree never installs or updates these programs automatically.".into(),
         "Native browsing and file operations work without them.".into(),
         "See OPTIONAL-TOOLS.md in the source repository for licenses.".into(),
     ]);
     super::page("Companion tools and installation", &lines)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn listing_colors_use_only_native_palette() {
-        assert_eq!(eza_row_color("drwxr-xr-x folder"), Some(Color::Blue));
-        assert_eq!(eza_row_color("lrwxrwxrwx link"), Some(Color::Cyan));
-        assert_eq!(eza_row_color("-rwxr-xr-x program"), Some(Color::Green));
-        assert_eq!(eza_row_color(".rwxr-xr-x program"), Some(Color::Green));
-        assert_eq!(eza_row_color("-rw-r--r-- text"), None);
-        assert_eq!(eza_row_color("\x1b[31m"), None);
-    }
 }

@@ -15,7 +15,6 @@ const MAX_LINES: usize = 4096;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Tool {
-    Eza,
     SevenZip,
     Git,
 }
@@ -23,7 +22,6 @@ pub enum Tool {
 impl Tool {
     fn names(self) -> &'static [&'static str] {
         match self {
-            Self::Eza => &["eza"],
             Self::SevenZip => &["7zz", "7z"],
             Self::Git => &["git"],
         }
@@ -35,7 +33,6 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Eza => "eza",
             Self::SevenZip => "7-Zip",
             Self::Git => "Git",
         }
@@ -65,7 +62,7 @@ fn resolve(tool: Tool) -> io::Result<PathBuf> {
 }
 
 pub fn availability() -> Vec<String> {
-    [Tool::Eza, Tool::SevenZip, Tool::Git]
+    [Tool::SevenZip, Tool::Git]
         .into_iter()
         .map(|tool| match resolve(tool) {
             Ok(path) => format!("{}: {}", tool.label(), display_name(path.as_os_str())),
@@ -145,28 +142,6 @@ fn directory(path: &Path) -> io::Result<()> {
 
 fn args(values: &[&str]) -> Vec<OsString> {
     values.iter().map(OsString::from).collect()
-}
-
-pub fn eza(path: &Path) -> io::Result<Vec<String>> {
-    eza_listing(path, false)
-}
-
-/// Display-only listing; icons are opt-in for a compatible terminal font.
-pub fn eza_listing(path: &Path, icons: bool) -> io::Result<Vec<String>> {
-    directory(path)?;
-    let mut arguments = args(&[
-        "--long",
-        "--group-directories-first",
-        "--color=never",
-        if icons {
-            "--icons=always"
-        } else {
-            "--icons=never"
-        },
-        "--",
-    ]);
-    arguments.push(path.as_os_str().to_owned());
-    run(&resolve(Tool::Eza)?, &arguments, Path::new("/"))
 }
 
 pub fn archive(path: &Path) -> io::Result<Vec<String>> {

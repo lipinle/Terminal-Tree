@@ -37,7 +37,7 @@ impl State {
                 MoveTo(78, 0),
                 SetBackgroundColor(self.prefs.selection),
                 SetForegroundColor(self.prefs.foreground),
-                Print(if self.prefs.companions[2] {
+                Print(if self.prefs.companions[1] {
                     "[Git]"
                 } else {
                     "[git]"

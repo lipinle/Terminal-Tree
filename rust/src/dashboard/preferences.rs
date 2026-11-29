@@ -287,7 +287,9 @@ impl State {
                 }
                 _ => crate::page("Terminal font", &[
                     "Font family and actual point size are controlled by your terminal emulator.".into(),
-                    "For Seti glyphs, select a compatible Nerd Font Mono in the terminal.".into(),
+                    "Recommended: JetBrainsMono Nerd Font Mono or CaskaydiaCove Nerd Font Mono.".into(),
+                    "Install fonts from https://www.nerdfonts.com/font-downloads and select one in the terminal profile.".into(),
+                    "Press F11 and choose Seti for patched glyphs; use Unicode or ASCII if glyphs are missing.".into(),
                     "Ctrl+mouse wheel changes the application layout density, not the font.".into(),
                 ])?,
             }
@@ -513,7 +515,7 @@ impl State {
         use crate::file_icons::Style;
         let labels = [
             "Unicode — standard terminal characters".into(),
-            "Seti — requires a compatible Nerd Font".into(),
+            "Seti — recommended: Nerd Font Mono".into(),
             "ASCII — maximum compatibility".into(),
         ];
         let mut selected = match self.icons {

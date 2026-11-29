@@ -45,19 +45,13 @@ tt_rust_personal() {
     "$_tt_rust_program" --personal "$@"
 }
 
-# Optional external listing. eza owns its formatting/configuration; the
-# native file engine does not consume or trust its output.
+# Compact system listing; the native navigator provides its own file icons.
 tt_rust_ls() {
     if (( $# > 1 )); then
         printf 'Usage: tt_rust_ls [PATH]\n' >&2
         return 2
     fi
     local path="${1:-.}"
-    # Use the same distribution location as the native companion resolver.
-    # The shell listing is explicit and is never parsed by the file manager.
-    if [[ -x /usr/bin/eza ]] && /usr/bin/eza --grid --group-directories-first --color=auto --icons=auto -- "$path"; then
-        return 0
-    fi
     command ls -C --color=auto -- "$path"
 }
 
