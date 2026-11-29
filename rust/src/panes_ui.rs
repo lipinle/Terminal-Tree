@@ -23,6 +23,46 @@ use terminal_tree::{
 };
 
 const TAB_LIMIT: usize = 4;
+const FOOTER: &str = "[Menu] | Up at top: menu | F10 menu | Tab focus | q exit";
+
+fn pane_menu(snapshot: bool, preferences: bool) -> io::Result<Option<Event>> {
+    let plain = KeyModifiers::NONE;
+    let mut actions = vec![
+        ("Expand / collapse selected", KeyCode::Enter, plain),
+        ("Switch pane", KeyCode::Tab, plain),
+        ("New tab", KeyCode::Char('n'), plain),
+        ("Previous tab", KeyCode::Char('['), plain),
+        ("Next tab", KeyCode::Char(']'), plain),
+        ("Close tab", KeyCode::Char('w'), plain),
+        ("Save bookmark", KeyCode::Char('b'), plain),
+        ("Bookmarks", KeyCode::Char('B'), plain),
+        ("Cycle theme", KeyCode::Char('t'), plain),
+        ("Configured navigation keys", KeyCode::Char('?'), plain),
+        ("Help", KeyCode::F(1), plain),
+    ];
+    #[cfg(all(feature = "native-ops", target_os = "linux"))]
+    actions.extend([
+        ("Find filename", KeyCode::Char('f'), plain),
+        ("Find text", KeyCode::Char('F'), plain),
+        ("File preview", KeyCode::F(3), plain),
+        ("Hex preview", KeyCode::F(8), plain),
+        ("Image preview", KeyCode::Char('I'), plain),
+        ("Archive listing", KeyCode::Char('A'), plain),
+        ("Companion tools", KeyCode::Char('p'), KeyModifiers::CONTROL),
+    ]);
+    if snapshot {
+        actions.push(("Export bookmark snapshot", KeyCode::Char('S'), plain));
+    }
+    if preferences && cfg!(feature = "native-ops") {
+        actions.push(("Save pane preferences", KeyCode::Char('T'), plain));
+    }
+    actions.push(("Exit", KeyCode::Char('q'), plain));
+    let labels: Vec<_> = actions.iter().map(|(label, _, _)| label.to_string()).collect();
+    Ok(crate::choose_menu("Pane actions", &labels)?.map(|i| {
+        let (_, code, modifiers) = actions[i];
+        Event::Key(KeyEvent::new(code, modifiers))
+    }))
+}
 
 #[derive(Clone, Copy)]
 struct Region {
@@ -81,7 +121,7 @@ fn draw(
     width: u16,
     height: u16,
     theme: Theme,
-    snapshot_enabled: bool,
+    _snapshot_enabled: bool,
 ) -> io::Result<Option<[Region; 2]>> {
     let mut out = io::stdout().lock();
     let limit = usize::from(width.saturating_sub(1));
@@ -193,14 +233,7 @@ fn draw(
         MoveTo(0, height - 2),
         Print(clip(message, limit)),
         MoveTo(0, height - 1),
-        Print(clip(
-            if snapshot_enabled {
-                "Tab focus | n new | [ ] switch | w close | b/B bookmarks | f/F find | p/F8/I/A preview | S export snapshot | ? keys | F1 help | t theme | q exit"
-            } else {
-                "Tab focus | n new | [ ] switch | w close | b/B bookmarks | f/F find | p/F8/I/A preview | ? keys | F1 help | t theme | q exit"
-            },
-            limit
-        )),
+        Print(clip(FOOTER, limit)),
         ResetColor
     )?;
     out.flush()?;
@@ -522,6 +555,7 @@ fn pane_help(
 ) -> io::Result<bool> {
     let mut lines = vec![
         "Navigation: use the configured bindings below.".into(),
+        "Up at first row / F10 / [Menu]: pane actions".into(),
         "Ctrl+P: eza, 7-Zip and trusted Git status tools (native Linux).".into(),
         keymap.summary(),
         "Tab: change focus | n: new tab | [ / ]: switch tabs | w: close tab".into(),
@@ -691,7 +725,44 @@ pub(crate) fn browse(
             theme,
             snapshot_out.is_some(),
         )?;
-        let result = match event::read()? {
+        let event = event::read()?;
+        let open_menu = match &event {
+            Event::Key(k) => {
+                k.kind == KeyEventKind::Press
+                    && k.modifiers == KeyModifiers::NONE
+                    && (k.code == KeyCode::F(10)
+                        || (layout.focused().selected() == 0
+                            && matches!(
+                                keymap.action(Binding {
+                                    code: k.code,
+                                    modifiers: k.modifiers,
+                                }),
+                                Some(Action::Up)
+                            )))
+            }
+            Event::Mouse(m) => {
+                regions.is_some()
+                    && m.row == height - 1
+                    && crate::dialog_controls::plain_click(m)
+                    && terminal::size()? == (width, height)
+                    && crate::dialog_controls::hit(
+                        usize::from(width.saturating_sub(1)),
+                        m.column,
+                        FOOTER,
+                        "[Menu]",
+                    )
+            }
+            _ => false,
+        };
+        let event = if open_menu {
+            let Some(action) = pane_menu(snapshot_out.is_some(), preferences.is_some())? else {
+                continue;
+            };
+            action
+        } else {
+            event
+        };
+        let result = match event {
             Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if key.code == KeyCode::Esc
                     || key.code == KeyCode::Char('q')
@@ -833,6 +904,13 @@ pub(crate) fn browse(
                     continue;
                 }
                 if let Some(regions) = regions {
+                    if mouse.modifiers == KeyModifiers::NONE {
+                        match mouse.kind {
+                            MouseEventKind::ScrollUp => layout.focused_mut().shift(-1),
+                            MouseEventKind::ScrollDown => layout.focused_mut().shift(1),
+                            _ => (),
+                        }
+                    }
                     if let MouseEventKind::Down(MouseButton::Left | MouseButton::Right) = mouse.kind
                     {
                         for region in regions {

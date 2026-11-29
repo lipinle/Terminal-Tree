@@ -122,9 +122,7 @@ pub fn show(path: &Path) -> io::Result<()> {
                 break;
             }
             let input = match event {
-                Event::Mouse(m)
-                    if m.row == h - 1 && crate::dialog_controls::plain_click(&m) =>
-                {
+                Event::Mouse(m) if m.row == h - 1 && crate::dialog_controls::plain_click(&m) => {
                     let hit = |label| {
                         crate::dialog_controls::hit(usize::from(w - 1), m.column, FOOTER, label)
                     };

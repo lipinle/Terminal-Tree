@@ -124,7 +124,9 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                 }
                 standalone = true;
             }
-            KeyCode::Enter if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::NONE => {
+            KeyCode::Enter
+                if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::NONE =>
+            {
                 return Ok(Some(input.into_string()))
             }
             _ => input.edit(k, 4096),

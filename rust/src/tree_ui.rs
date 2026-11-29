@@ -2,7 +2,9 @@
 use crate::{clip, Terminal};
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    },
     queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -15,6 +17,23 @@ use terminal_tree::{
     tree::{TreeModel, MAX_DEPTH},
     Order,
 };
+
+const FOOTER: &str = "[Menu] | Up at top: menu | Arrows navigate | F10 menu | q exit";
+
+fn menu() -> io::Result<Option<Event>> {
+    let actions = [
+        ("Expand / collapse selected", KeyCode::Enter),
+        ("Increase depth", KeyCode::Char('+')),
+        ("Decrease depth", KeyCode::Char('-')),
+        ("Refresh", KeyCode::F(5)),
+        ("Details", KeyCode::Char('i')),
+        ("Help", KeyCode::F(1)),
+        ("Exit", KeyCode::Char('q')),
+    ];
+    let labels: Vec<_> = actions.iter().map(|(label, _)| label.to_string()).collect();
+    Ok(crate::choose_menu("Tree actions", &labels)?
+        .map(|i| Event::Key(KeyEvent::new(actions[i].1, KeyModifiers::NONE))))
+}
 
 struct Frame {
     width: u16,
@@ -112,10 +131,7 @@ fn draw(model: &mut TreeModel, message: &str) -> io::Result<Frame> {
             MoveTo(0, height - 2),
             Print(clip(message, limit)),
             MoveTo(0, height - 1),
-            Print(clip(
-                "Arrows navigate | +/- depth | F5 refresh | i details | F1 help | q exit",
-                limit
-            ))
+            Print(clip(FOOTER, limit))
         )?;
     }
     out.flush()?;
@@ -169,7 +185,37 @@ pub(crate) fn browse(path: &Path) -> io::Result<()> {
     let mut message = String::from("Read-only tree. File mutations disabled.");
     loop {
         let frame = draw(&mut model, &message)?;
-        let result = match event::read()? {
+        let event = event::read()?;
+        let open_menu = match &event {
+            Event::Key(k) => {
+                k.kind == KeyEventKind::Press
+                    && k.modifiers == KeyModifiers::NONE
+                    && (k.code == KeyCode::F(10)
+                        || (k.code == KeyCode::Up && model.selected() == 0))
+            }
+            Event::Mouse(m) => {
+                frame.height >= 5
+                    && m.row == frame.height - 1
+                    && crate::dialog_controls::plain_click(m)
+                    && terminal::size()? == (frame.width, frame.height)
+                    && crate::dialog_controls::hit(
+                        usize::from(frame.width.saturating_sub(1)),
+                        m.column,
+                        FOOTER,
+                        "[Menu]",
+                    )
+            }
+            _ => false,
+        };
+        let event = if open_menu {
+            let Some(action) = menu()? else {
+                continue;
+            };
+            action
+        } else {
+            event
+        };
+        let result = match event {
             Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
                     break;
@@ -229,6 +275,7 @@ pub(crate) fn browse(path: &Path) -> io::Result<()> {
                             "Enter or left click: toggle | Right click: select",
                             "+/-: depth limit | F5: refresh",
                             "i: cached details | q/Esc: exit | Ctrl+C: interrupt",
+                            "Up at first row / F10 / [Menu]: all tree actions",
                             "Read-only tree; no mutation shortcuts.",
                         ]
                         .map(String::from);

@@ -43,6 +43,10 @@ def main(binary):
                 wait(marker)
 
             wait(b"Tab 1/1 | Focus: Left | Row: 1 | Theme: terminal")
+            step(b"\x1b[A", b"Pane actions")
+            step(b"\x1b[B\x1b[C", b"Focus: Right | Row: 1")
+            step(b"\x1b[<0;2;24M", b"Pane actions")
+            step(b"\x1b[B\x1b[C", b"Focus: Left | Row: 1")
             step(b"\x1bOP", b"Pane help")
             step(b"\x1b", b"Tab 1/1 | Focus: Left | Row: 1 | Theme: terminal")
             for theme in (b"dark", b"light", b"monochrome", b"terminal"):
