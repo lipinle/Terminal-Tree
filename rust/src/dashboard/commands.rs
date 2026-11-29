@@ -238,19 +238,18 @@ mod tests {
                 writable && cfg!(feature = "paranoid-preview")
             );
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
-            for key in ['h', 'm', 's', 't'] {
+            for key in ['e', 'h', 'm', 's', 't'] {
                 assert!(!bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)));
             }
             assert_eq!(
                 bindings.contains(&(KeyCode::Char('y'), KeyModifiers::CONTROL)),
                 cfg!(feature = "native-ops")
             );
-            for key in ['e', 'z'] {
-                assert_eq!(
-                    bindings.contains(&(KeyCode::Char(key), KeyModifiers::ALT)),
-                    cfg!(feature = "native-ops")
-                );
-            }
+            assert_eq!(
+                bindings.contains(&(KeyCode::Char('z'), KeyModifiers::ALT)),
+                cfg!(feature = "native-ops")
+            );
+            assert!(bindings.contains(&(KeyCode::F(11), KeyModifiers::NONE)));
         }
     }
 }

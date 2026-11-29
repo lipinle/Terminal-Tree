@@ -47,3 +47,17 @@ fn version_matches_package() {
     );
     assert!(output.stderr.is_empty());
 }
+
+#[cfg(feature = "native-ops")]
+#[test]
+fn companion_inventory_contains_only_supported_tools() {
+    let output = run(&["--tools"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let labels: Vec<_> = stdout
+        .lines()
+        .map(|line| line.split_once(": ").unwrap().0)
+        .collect();
+    assert_eq!(labels, ["7-Zip", "Git"]);
+}

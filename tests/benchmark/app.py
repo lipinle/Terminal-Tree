@@ -921,7 +921,7 @@ def companion_actions(binary):
             (b"\x1bz", b"member.txt"),
             (b"\x1b", b"Tree View"),
             (b"\x0b", b"Command Palette"),
-            (b"7-zip", b"7-Zip: inspect archive"),
+            (b"7-zip", b"Search: 7-zip | 1 actions"),
             (b"\r", b"member.txt"),
             (b"\x1b", b"Tree View"),
         ])
