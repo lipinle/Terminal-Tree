@@ -40,6 +40,15 @@ jobs:
         run: |
           python3 tests/benchmark/help.py rust/target/release/terminal-tree
           python3 tests/benchmark/ui_tools.py rust/target/release/terminal-tree
+      - name: Require actual isolated visual decoding on Ubuntu 22.04
+        if: matrix.runner == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --lib visual_preview::tests::sandbox_isolates_host_files_environment_and_network -- --ignored --nocapture
+          rustup run stable cargo build --manifest-path visual-preview/Cargo.toml
+          python3 tests/benchmark/visual_preview.py visual-preview/target/debug/tt-visual-preview
+          python3 tests/benchmark/visual_ui.py rust/target/release/terminal-tree visual-preview/target/debug/tt-visual-preview isolated
   real-filesystems:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -260,12 +260,20 @@ print('TT_VISUAL_SANDBOX_OK')
         drop(file);
         fs::remove_file(&sentinel).unwrap();
         let output = output.unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        // Only the specific observed namespace denial is accepted on the
+        // restricted 24.04 runner. A separate runner requires real isolation.
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if std::env::var_os("TT_TEST_EXPECT_NAMESPACE_POLICY").is_some()
+            && !output.status.success()
+            && stderr.contains("loopback: Failed RTM_NEWADDR: Operation not permitted")
+        {
+            assert!(output.stdout.is_empty());
+            println!("TT_VISUAL_SANDBOX_POLICY_BLOCKED");
+            return;
+        }
+        assert!(output.status.success(), "{stderr}");
         assert_eq!(output.stdout, b"TT_VISUAL_SANDBOX_OK\n");
+        println!("TT_VISUAL_SANDBOX_OK");
     }
     #[test]
     fn strict_pixel_protocol() {

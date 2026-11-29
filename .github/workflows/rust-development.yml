@@ -102,11 +102,20 @@ jobs:
           cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree pty_shell::tests::nano_fullscreen_smoke -- --ignored
       - name: Build and test optional visual preview
         run: |
-          cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --lib visual_preview::tests::sandbox_isolates_host_files_environment_and_network -- --ignored --nocapture
+          set -euo pipefail
+          TT_TEST_EXPECT_NAMESPACE_POLICY=1 cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --lib visual_preview::tests::sandbox_isolates_host_files_environment_and_network -- --ignored --nocapture | tee "$RUNNER_TEMP/tt-visual-policy.log"
+          if grep -Fxq TT_VISUAL_SANDBOX_POLICY_BLOCKED "$RUNNER_TEMP/tt-visual-policy.log"; then
+            mode=blocked
+          elif grep -Fxq TT_VISUAL_SANDBOX_OK "$RUNNER_TEMP/tt-visual-policy.log"; then
+            mode=isolated
+          else
+            exit 1
+          fi
+          echo "TT_VISUAL_MODE=$mode" >> "$GITHUB_ENV"
           rustup run stable cargo test --manifest-path visual-preview/Cargo.toml
           rustup run stable cargo build --manifest-path visual-preview/Cargo.toml
           python3 tests/benchmark/visual_preview.py visual-preview/target/debug/tt-visual-preview
-          TT_TEST_VISUAL_PREVIEW=1 TT_TEST_VISUAL_HELPER="$PWD/visual-preview/target/debug/tt-visual-preview" python3 tests/benchmark/app.py rust/target/debug/terminal-tree
+          python3 tests/benchmark/visual_ui.py rust/target/debug/terminal-tree visual-preview/target/debug/tt-visual-preview "$mode"
           rustup run stable cargo metadata --manifest-path visual-preview/Cargo.toml --format-version 1 > /tmp/tt-visual-dependencies.json
           python3 -c 'import json; d=json.load(open("/tmp/tt-visual-dependencies.json")); print("\\n".join(sorted(p["name"]+" "+p["version"]+" "+str(p["license"]) for p in d["packages"])))'
       - name: Test optional X11 overlay
@@ -121,7 +130,8 @@ jobs:
       - name: Package UX preview for side-by-side testing
         run: |
           cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
-          TT_TEST_VISUAL_PREVIEW=1 TT_TEST_VISUAL_HELPER="$PWD/visual-preview/target/debug/tt-visual-preview" python3 tests/benchmark/app.py rust/target/release/terminal-tree
+          python3 tests/benchmark/app.py rust/target/release/terminal-tree
+          python3 tests/benchmark/visual_ui.py rust/target/release/terminal-tree visual-preview/target/debug/tt-visual-preview "$TT_VISUAL_MODE"
           mkdir -p preview-dist/payload
           install -m 755 rust/target/release/terminal-tree preview-dist/payload/terminal-tree
           cp LICENSE README.md ICON-NOTICES.md OPTIONAL-TOOLS.md preview-dist/payload/
