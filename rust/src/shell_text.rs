@@ -793,6 +793,9 @@ pub fn parse(bytes: &[u8]) -> Vec<Line> {
     screen.lines()
 }
 #[cfg(test)]
+#[path = "shell_text_validation.rs"]
+mod validation;
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -896,7 +899,7 @@ mod tests {
         assert_eq!(Screen::line(&s.grid[127]).text(), "footer");
         assert!(s.history.is_empty());
         assert!(s.grid[1..127].iter().flatten().all(|cell| {
-            cell.wide == 0 && cell.text.is_empty() && cell.style.bg == Some(Color::DarkBlue)
+            cell.wide == 0 && cell.text.is_empty() && cell.style.bg == Some(Color::AnsiValue(4))
         }));
     }
     #[test]
@@ -913,7 +916,7 @@ mod tests {
         assert!(s.grid[2..]
             .iter()
             .flatten()
-            .all(|c| c.style.bg == Some(Color::DarkBlue)));
+            .all(|c| c.style.bg == Some(Color::AnsiValue(4))));
         s.scroll_down(0, 3, 2);
         assert_eq!(Screen::line(&s.grid[2]).text(), "three");
         assert_eq!(Screen::line(&s.grid[3]).text(), "four");
