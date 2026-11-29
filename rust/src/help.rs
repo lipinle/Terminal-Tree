@@ -32,6 +32,7 @@ const TOPICS: &[Topic] = &[
             ("F1 / ?", "Open this guide."),
             ("Ctrl+P", "Native Linux companion tools: 7-Zip archive inspection and explicitly trusted Git status. Install the corresponding system packages first."),
             ("Ctrl+Y / Terminal", "Open a tab in Kitty, Ghostty 1.4+, WezTerm, Ptyxis, Konsole or GNOME Terminal, or a window in Alacritty/COSMIC. Set TT_TERMINAL if detection is ambiguous. Kitty requires permitted local remote control."),
+            ("Ctrl+Down (Bash)", "Source the installed integration.sh to open the Dashboard in the current directory from Bash. Exit returns to the same shell; terminal shortcuts may intercept the key."),
             ("Shell navigation", "In tt_rust_nav, Enter on a folder exits to Bash in that folder. Right continues browsing. Esc, q or Ctrl+C cancels the selection."),
         ],
     },

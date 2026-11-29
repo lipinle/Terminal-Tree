@@ -148,12 +148,17 @@ Open the application:
 
 The installer builds the native Standard preview with the locked dependencies, verifies the installed binary and integration script, and refuses to overwrite an existing directory. Run it as a normal user, not with sudo. It does not change your shell configuration or replace existing installations.
 
-For optional Bash navigation commands, run:
+### Bash launcher shortcut (Ctrl+Down)
+
+Source the installed integration from an interactive Bash shell:
 
 ~~~bash
 source "$HOME/terminal-tree-preview/integration.sh"
-tt_rust_nav
 ~~~
+
+Press **Ctrl+Down** at the Bash prompt to open Terminal Tree's read-only Dashboard in the current directory. The binding launches `tt_rust_app`, preserves an unfinished command line and returns to the same shell on exit. It does not open an embedded terminal or automatically change directory. Use `tt_rust_nav` separately for shell directory selection.
+
+To enable the shortcut in future Bash sessions, add the same `source` line to `~/.bashrc` yourself. Sourcing explicitly replaces the Ctrl+Down Readline binding in Emacs and Vi keymaps; set `TT_CTRL_DOWN=0` before sourcing if you prefer not to install that binding. The installer does not edit shell startup files. The terminal must deliver the standard Ctrl+Down sequence (`ESC [ 1 ; 5 B`); terminal or desktop shortcuts can intercept it.
 
 ### Windows (read-only source build)
 
@@ -230,6 +235,7 @@ Standard retains verified, synced, no-replace transfers and original retention f
 
 | Shortcut | Action |
 | :--- | :--- |
+| Ctrl+Down (at Bash prompt) | Launch the Dashboard after sourcing integration.sh |
 | Arrow keys / Enter | Navigate / open |
 | Ctrl+1 / 2 / 3 | Grid / List / Tree |
 | Ctrl+L / Ctrl+F | Location / filter |

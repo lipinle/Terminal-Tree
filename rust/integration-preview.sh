@@ -62,3 +62,19 @@ tt_rust_7zip() {
     fi
     "$_tt_rust_program" --7zip-list "$1"
 }
+
+tt_rust_app() {
+    if [[ ! -t 0 || ! -t 1 ]]; then
+        printf 'Terminal Tree requires an interactive terminal.\n' >&2
+        return 1
+    fi
+    "$_tt_rust_program" --app "$PWD"
+}
+# Explicitly sourcing this integration opts in to the Ctrl+Down binding.
+# Do not alter startup files or launch the application on shell startup.
+if [[ -t 0 && -t 1 && ${TT_CTRL_DOWN:-1} != 0 ]]; then
+    for _tt_keymap in emacs-standard vi-insert vi-command; do
+        bind -m "$_tt_keymap" -x '"\e[1;5B":tt_rust_app'
+    done
+    unset _tt_keymap
+fi
