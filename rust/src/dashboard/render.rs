@@ -166,7 +166,10 @@ impl State {
                 queue!(
                     out,
                     MoveTo(0, 1),
-                    Print(crate::clip("Enlarge terminal to browse", usize::from(width)))
+                    Print(crate::clip(
+                        "Enlarge terminal to browse",
+                        usize::from(width)
+                    ))
                 )?;
             }
             queue!(out, ResetColor)?;
@@ -363,7 +366,10 @@ impl State {
                 queue!(
                     out,
                     MoveTo(0, 1),
-                    Print(crate::clip("Enlarge terminal to browse", usize::from(l.width)))
+                    Print(crate::clip(
+                        "Enlarge terminal to browse",
+                        usize::from(l.width)
+                    ))
                 )?;
             }
             #[cfg(feature = "native-ops")]
@@ -436,29 +442,27 @@ impl State {
             out,
             MoveTo(l.first(), 3),
             SetForegroundColor(self.prefs.accent),
-            Print(
-                if searching || !model.query.is_empty() {
-                    filter_bar(
-                        &model.query,
-                        model.entries.len(),
-                        searching,
-                        l.end() - l.first(),
-                    )
-                } else if self.view == View::List
-                    || (self.view == View::Tree && l.end() - l.first() >= 48)
-                {
-                    list_heading(
-                        model.order,
-                        !self.side_focus,
-                        l.end() - l.first(),
-                        self.prefs.list_details,
-                    )
-                } else if self.side_focus {
-                    "Files".into()
-                } else {
-                    "Files *".into()
-                }
-            ),
+            Print(if searching || !model.query.is_empty() {
+                filter_bar(
+                    &model.query,
+                    model.entries.len(),
+                    searching,
+                    l.end() - l.first(),
+                )
+            } else if self.view == View::List
+                || (self.view == View::Tree && l.end() - l.first() >= 48)
+            {
+                list_heading(
+                    model.order,
+                    !self.side_focus,
+                    l.end() - l.first(),
+                    self.prefs.list_details,
+                )
+            } else if self.side_focus {
+                "Files".into()
+            } else {
+                "Files *".into()
+            }),
             SetForegroundColor(self.prefs.foreground),
             SetBackgroundColor(self.prefs.background)
         )?;

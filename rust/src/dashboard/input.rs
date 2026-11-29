@@ -962,8 +962,7 @@ impl State {
             if let Some((i, _)) = MENUS.iter().enumerate().find(|(_, (name, x))| {
                 let end = *x + name.len() as u16;
                 end <= l.width && mouse.column >= *x && mouse.column < end
-            })
-            {
+            }) {
                 self.side_focus = false;
                 let Some(selected) = self.menu(Some(i), writable)? else {
                     return Ok(None);

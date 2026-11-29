@@ -27,11 +27,7 @@ impl Layout {
     fn new(width: usize, height: u16, count: usize, longest: usize) -> Self {
         let capacity = usize::from(height.saturating_sub(2));
         let side = width >= 90 && longest.max(36) + 34 <= width;
-        let list_width = if side {
-            longest.max(36) + 2
-        } else {
-            width
-        };
+        let list_width = if side { longest.max(36) + 2 } else { width };
         let detail = if side {
             Some((list_width + 2, 1, capacity))
         } else if capacity >= count + 4 {
@@ -125,7 +121,11 @@ pub fn choose_with_details(
         }
         if let Some((x, y, rows)) = l.detail {
             let width = l.width.saturating_sub(x);
-            let name = labels[*selected].split(" | ").next().unwrap_or("").trim_end();
+            let name = labels[*selected]
+                .split(" | ")
+                .next()
+                .unwrap_or("")
+                .trim_end();
             let mut lines = crate::help::wrap(&format!("Selected: {name}"), width.max(1));
             if let Some(description) = descriptions.get(*selected) {
                 lines.extend(crate::help::wrap(description, width.max(1)));

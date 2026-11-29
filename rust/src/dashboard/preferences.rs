@@ -190,8 +190,12 @@ impl State {
                 .map(|(i, name)| format!("{name}: {:?}", NAV_KEYS[self.prefs.navigation[i]]))
                 .collect();
             labels.push("Reset navigation shortcuts".into());
-            let Some(action) =
-                choose("Settings / Navigation shortcuts", &labels, &[], &mut selected)?
+            let Some(action) = choose(
+                "Settings / Navigation shortcuts",
+                &labels,
+                &[],
+                &mut selected,
+            )?
             else {
                 return Ok(());
             };
@@ -299,7 +303,10 @@ impl State {
                 format!("Location toolbar: {}", status(self.prefs.toolbar)),
                 format!("File icons: {}", status(self.prefs.show_icons)),
                 format!("File-type colors: {}", status(self.prefs.file_colors)),
-                format!("Extra status details: {}", status(self.prefs.status_details)),
+                format!(
+                    "Extra status details: {}",
+                    status(self.prefs.status_details)
+                ),
                 format!("Hidden files: {}", status(model.hidden)),
                 format!("Layout zoom: {}", self.zoom),
                 format!("File view: {}", self.view.name()),
