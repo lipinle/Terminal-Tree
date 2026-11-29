@@ -121,7 +121,9 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
     assert integration.read_bytes()==original_integration
     integration.chmod(0o600)
     manifest_before=manifest.read_bytes()
-    manifest.write_bytes(b"0"*64+b"  /outside-sentinel\n"+b"0"*76)
+    malformed=(b"0"*64+b"  "+os.fsencode(sentinel)+b"\n").ljust(len(manifest_before),b"0")
+    assert len(malformed)==len(manifest_before)
+    manifest.write_bytes(malformed)
     refuse(target,"--yes")
     assert sentinel.read_bytes()==original_integration and binary.read_bytes()==before
     manifest.write_bytes(manifest_before)
