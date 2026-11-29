@@ -826,7 +826,7 @@ def f6_resize_parity(binary):
 
 def review_warning_resize_parity(binary):
     """The irreversible warning stays complete above long paths; cancel safely."""
-    for cancel in (b"\x1b", b"\x1b[<0;13;26M"):
+    for cancel in (b"\x1b", b"\x1b[<0;13;26M", None):
         with tempfile.TemporaryDirectory(prefix="tt-review-warning-") as tmp:
             root = Path(tmp)
             work, journal = root / "work", root / "journal"
@@ -848,16 +848,27 @@ def review_warning_resize_parity(binary):
             metadata.chmod(0o600)
             sentinel = root / "untouched"
             sentinel.write_bytes(b"outside workspace")
+            steps = [
+                (b"\x0c", b"Location:"),
+                (b"/.data/Trash/files\r", b" > files"),
+                (b"D", b"PERMANENT DELETE - cannot undo"),
+            ]
+            if cancel is None:
+                # The complete warning plus minimum review rows cannot fit.
+                # Refuse rather than accept an unseen confirmation.
+                steps += [
+                    ((6, 24), b"terminal too small"),
+                    ((26, 120), b"Clipboard: 0 files"),
+                ]
+            else:
+                steps += [
+                    ((7, 24), b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
+                    (b"\x1b[6~", b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
+                    ((26, 120), b"PERMANENT DELETE - cannot undo"),
+                    (cancel, b"Cancelled"),
+                ]
             session(binary, ["--app-workspace", str(work), str(journal), str(data)],
-                    root, b"Clipboard: 0 files", [
-                        (b"\x0c", b"Location:"),
-                        (b"/.data/Trash/files\r", b" > files"),
-                        (b"D", b"PERMANENT DELETE - cannot undo"),
-                        ((7, 24), b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
-                        (b"\x1b[6~", b"PERMANENT DELETE - cann\x1b[2;1Hot undo"),
-                        ((26, 120), b"PERMANENT DELETE - cannot undo"),
-                        (cancel, b"Cancelled"),
-                    ])
+                    root, b"Clipboard: 0 files", steps)
             assert item.read_bytes() == payload
             assert metadata.read_bytes() == metadata_bytes
             assert sentinel.read_bytes() == b"outside workspace"
@@ -865,7 +876,7 @@ def review_warning_resize_parity(binary):
             assert set(info.iterdir()) == {metadata}
             assert not list(journal.glob("*.pending.json"))
             assert not list(journal.glob("*.done.json"))
-    print("TT_REVIEW_WARNING_RESIZE two pinned warning and cancellation cases passed")
+    print("TT_REVIEW_WARNING_RESIZE three pinned warning, cancellation and insufficient geometry refusal cases passed")
 
 
 def main(binary):
