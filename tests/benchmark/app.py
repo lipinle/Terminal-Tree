@@ -857,8 +857,11 @@ def review_warning_resize_parity(binary):
                 # The complete warning plus minimum review rows cannot fit.
                 # Refuse rather than accept an unseen confirmation.
                 steps += [
-                    ((6, 24), b"terminal too small"),
-                    ((26, 120), b"Clipboard: 0 files"),
+                    # At six rows the dashboard hides its status line. Wait
+                    # for its menu (proof the review exited), then restore
+                    # geometry and require the actual refusal message.
+                    ((6, 24), b"TT Menu [F10]"),
+                    ((26, 120), b"terminal too small for full review warning"),
                 ]
             else:
                 steps += [
