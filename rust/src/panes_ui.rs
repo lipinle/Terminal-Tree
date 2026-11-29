@@ -2,7 +2,9 @@
 use crate::{clip, Terminal};
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    },
     queue,
     style::{Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -316,7 +318,8 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
                     MouseEventKind::ScrollUp => KeyCode::Up,
                     MouseEventKind::ScrollDown => KeyCode::Down,
                     MouseEventKind::Down(MouseButton::Left) if m.row == height - 1 => {
-                        let hit = |label| crate::dialog_controls::hit(limit, m.column, FOOTER, label);
+                        let hit =
+                            |label| crate::dialog_controls::hit(limit, m.column, FOOTER, label);
                         if hit("[Back]") {
                             KeyCode::Esc
                         } else if hit("[Open]") {
