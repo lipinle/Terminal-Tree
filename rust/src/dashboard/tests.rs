@@ -37,6 +37,18 @@ fn breadcrumb_and_sort_targets() {
         )),
         "2000-02-29 00:00"
     );
+    assert_eq!(
+        modified_utc(Some(
+            std::time::UNIX_EPOCH - std::time::Duration::from_nanos(1)
+        )),
+        "1969-12-31 23:59"
+    );
+    assert_eq!(
+        modified_utc(Some(
+            std::time::UNIX_EPOCH - std::time::Duration::from_secs(86400)
+        )),
+        "1969-12-31 00:00"
+    );
 }
 #[cfg(feature = "native-ops")]
 #[test]

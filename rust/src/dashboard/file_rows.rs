@@ -163,19 +163,24 @@ pub(super) fn table_columns(
     }
 }
 pub(super) fn modified_utc(time: Option<std::time::SystemTime>) -> String {
-    let Some(secs) = time
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-    else {
+    let Some(time) = time else {
         return "—".into();
     };
-    if secs > 253402300799 {
+    let secs = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => i128::from(d.as_secs()),
+        Err(e) => {
+            let d = e.duration();
+            -i128::from(d.as_secs()) - i128::from(d.subsec_nanos() != 0)
+        }
+    };
+    if !(-62135596800..=253402300799).contains(&secs) {
         return "—".into();
     }
+    let secs = secs as i64;
     // Gregorian civil date from Unix day count (UTC), with no locale or
     // timezone dependency and no invocation of external programs.
-    let z = (secs / 86400) as i64 + 719468;
-    let era = z / 146097;
+    let z = secs.div_euclid(86400) + 719468;
+    let era = z.div_euclid(146097);
     let doe = z - era * 146097;
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let y = yoe + era * 400;
@@ -186,8 +191,8 @@ pub(super) fn modified_utc(time: Option<std::time::SystemTime>) -> String {
     let year = y + i64::from(month <= 2);
     format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02}",
-        secs / 3600 % 24,
-        secs / 60 % 60
+        secs.div_euclid(3600).rem_euclid(24),
+        secs.div_euclid(60).rem_euclid(60)
     )
 }
 type RowMetadata = (Option<u64>, Option<std::time::SystemTime>);

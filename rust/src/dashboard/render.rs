@@ -185,6 +185,7 @@ impl State {
             writable,
             personal,
             clipboard,
+            marked_count,
         } = status;
         let (w, full_h) = terminal::size()?;
         let h = full_h - self.panel_rows(full_h);
@@ -326,7 +327,7 @@ impl State {
         };
         let status = if self.prefs.status_details {
             format!(
-                "Clipboard: {clipboard} files | Tasks: {} | Safety: {safety} | {} entries | {disk}",
+                "Clipboard: {clipboard} files | Marked: {marked_count} | Tasks: {} | Safety: {safety} | {} entries | {disk}",
                 self.task_label(),
                 model.entries.len()
             )
@@ -381,6 +382,7 @@ impl State {
             writable,
             personal,
             clipboard,
+            marked_count,
         } = status;
         let (w, full_h) = terminal::size()?;
         let h = full_h - self.panel_rows(full_h);
@@ -567,7 +569,7 @@ impl State {
             String::new()
         };
         let status = if self.prefs.status_details {
-            format!("Clipboard: {clipboard} files | Tasks: {} | Safety: {safety} | {} | {} View | Zoom {} | {disk}",self.task_label(),model.entries.len(),self.view.name(),self.zoom)
+            format!("Clipboard: {clipboard} files | Marked: {marked_count} | Tasks: {} | Safety: {safety} | {} | {} View | Zoom {} | {disk}",self.task_label(),model.entries.len(),self.view.name(),self.zoom)
         } else {
             format!(
                 "Safety: {safety} | {} View | Zoom {}",

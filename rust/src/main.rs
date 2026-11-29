@@ -594,6 +594,10 @@ fn browse_with_layout(
             let clipboard = workspace.as_ref().map_or(0, |w| w.clipboard_count());
             #[cfg(not(feature = "native-ops"))]
             let clipboard = 0;
+            #[cfg(feature = "native-ops")]
+            let marked_count = workspace.as_ref().map_or(0, |w| w.marked_count());
+            #[cfg(not(feature = "native-ops"))]
+            let marked_count = 0;
             ui.draw(
                 &mut model,
                 dashboard::DrawStatus {
@@ -602,6 +606,7 @@ fn browse_with_layout(
                     writable,
                     personal,
                     clipboard,
+                    marked_count,
                 },
                 |path| {
                     #[cfg(feature = "native-ops")]

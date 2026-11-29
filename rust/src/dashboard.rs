@@ -10,6 +10,7 @@ pub struct DrawStatus<'a> {
     pub writable: bool,
     pub personal: bool,
     pub clipboard: usize,
+    pub marked_count: usize,
 }
 
 mod commands;

@@ -264,6 +264,8 @@ def main(binary):
         (work / "source").write_text("preserve me")
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
+                    (b" ", b"Marked: 1"),
+                    (b"A", b"Marked: 0"),
                     (b"\x03", b"Clipboard: 1 files"),
                     (b"\x1b[24~", b"Clipboard contents"),
                     (b"\x1b", b"Clipboard: 1 files"),
