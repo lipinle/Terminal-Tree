@@ -556,7 +556,10 @@ mod tests {
     }
     #[test]
     fn printable_ascii_fast_path_keeps_escaping_boundaries() {
-        let safe: String = (32u8..=126).filter(|&b| b != b'\\').map(char::from).collect();
+        let safe: String = (32u8..=126)
+            .filter(|&b| b != b'\\')
+            .map(char::from)
+            .collect();
         assert_eq!(display_name(OsStr::new(&safe)), safe);
         assert_eq!(display_name(OsStr::new("a\\b")), "a\\\\b");
         assert_eq!(display_name(OsStr::new("a\u{7f}b")), "a\\u{7f}b");

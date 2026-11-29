@@ -74,6 +74,37 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
     refused = subprocess.run(["bash", str(ROOT/"rust/install-preview.sh"), str(shared/"new")],
                              env=env, capture_output=True, timeout=15)
     assert refused.returncode != 0 and not (shared/"new").exists()
+    # Simulate replacement of the original parent while the build is running.
+    # Test-only cargo shim: no real build or artifact modification occurs.
+    race_parent = base / "race-parent"
+    race_parent.mkdir(mode=0o700)
+    saved_parent = base / "race-parent-original"
+    race_sentinel = race_parent / "sentinel"
+    race_sentinel.write_bytes(b"keep")
+    shim = base / "test-bin"
+    shim.mkdir(mode=0o700)
+    fake_cargo = shim / "cargo"
+    fake_cargo.write_text(
+        '#!/bin/sh\nset -eu\n'
+        'mv -- "$TT_TEST_PARENT" "$TT_TEST_SAVED_PARENT"\n'
+        'mkdir -m 700 -- "$TT_TEST_PARENT"\n'
+        'printf replacement > "$TT_TEST_PARENT/sentinel"\n'
+    )
+    fake_cargo.chmod(0o700)
+    race_env = dict(env, PATH=str(shim) + os.pathsep + env["PATH"],
+                    TT_TEST_PARENT=str(race_parent),
+                    TT_TEST_SAVED_PARENT=str(saved_parent))
+    replaced = subprocess.run(
+        ["bash", str(ROOT/"rust/install-preview.sh"), str(race_parent/"new")],
+        env=race_env, capture_output=True, timeout=15,
+    )
+    assert replaced.returncode != 0
+    assert b"Installation parent changed during build." in replaced.stderr
+    assert {p.name for p in race_parent.iterdir()} == {"sentinel"}
+    assert {p.name for p in saved_parent.iterdir()} == {"sentinel"}
+    assert (saved_parent / "sentinel").read_bytes() == b"keep"
+    assert (race_parent / "sentinel").read_bytes() == b"replacement"
+    print("TT_INSTALL_PARENT_REPLACEMENT build-time path swap refused")
     missing_args = subprocess.run(
         ["bash", str(ROOT/"rust/install-preview.sh"), "--update"],
         cwd=base, env=env, capture_output=True, timeout=15,
