@@ -882,11 +882,15 @@ def review_warning_resize_parity(binary):
     print("TT_REVIEW_WARNING_RESIZE three pinned warning, cancellation and insufficient geometry refusal cases passed")
 
 
-def main(binary):
+def resize_suite(binary):
     review_warning_resize_parity(binary)
     palette_resize_parity(binary)
     menu_resize_parity(binary)
     f6_resize_parity(binary)
+
+
+def main(binary):
+    resize_suite(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
@@ -1203,4 +1207,19 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(str(Path(sys.argv[1]).resolve()))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--resize-only", action="store_true",
+                        help="run only the 19 geometry regression cases")
+    parser.add_argument("--repeat", type=int, default=1,
+                        help="repeat the selected suite (default: 1)")
+    args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be positive")
+    binary = str(args.binary.resolve())
+    suite = resize_suite if args.resize_only else main
+    for iteration in range(args.repeat):
+        suite(binary)
+        print(f"TT_APP_SUITE iteration {iteration + 1}/{args.repeat} passed", flush=True)
