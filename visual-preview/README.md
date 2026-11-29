@@ -12,7 +12,7 @@ mkdir -p "$HOME/.local/bin"
 install -m 700 visual-preview/target/release/tt-visual-preview "$HOME/.local/bin/tt-visual-preview"
 ~~~
 
-No sudo, PATH modification or system-wide installation is required. The current core checks the fixed user-local path first, then the legacy root-owned `/usr/local/bin/tt-visual-preview`. The home directory, .local, bin and the helper must be owned by your account, not symlinks or group/world-writable; the helper must be executable. System timeout and prlimit are also required. Rebuild the helper after updating the source checkout. If updating from an older core, upgrade it first to recognize the local installation.
+Install the optional distribution sandbox first (Linux Mint / Ubuntu: `sudo apt install bubblewrap`). No sudo is needed to build or install the helper itself. The current core checks the fixed user-local path first, then the legacy root-owned `/usr/local/bin/tt-visual-preview`. The home directory, .local, bin and the helper must be owned by your account, not symlinks or group/world-writable; the helper must be executable. System timeout, prlimit and a functioning bubblewrap user namespace are required. Rebuild the helper after updating the source checkout. If updating from an older core, upgrade it first to recognize the local installation.
 
 ## Use
 
@@ -34,6 +34,6 @@ An existing system-wide installation may remain detected. If you previously inst
 
 ## Limitations and license
 
-Our helper is MIT-licensed; image-rs and Hayro are MIT/Apache-2.0 upstream. Font/CMap embedding is disabled pending license review; PDF rendering may omit non-embedded fonts. The helper remains source-only until the dependency lock and transitive notices audit are complete. Live preview decodes off the UI thread; expanded preview may briefly block. Only preview trusted local files; resource limits are not a security sandbox.
+Our helper is MIT-licensed; image-rs and Hayro are MIT/Apache-2.0 upstream. Font/CMap embedding is disabled pending license review; PDF rendering may omit non-embedded fonts. The helper remains source-only until the dependency lock and transitive notices audit are complete. Live preview decodes off the UI thread; expanded preview may briefly block. The core launches the decoder in a mandatory bubblewrap namespace with read-only runtime libraries, no host home or working directory, no host network, and a cleared environment. The selected file is passed through stdin. If namespace creation fails, the preview fails closed; it never retries unrestricted. This is defense in depth, not proof against kernel vulnerabilities, compromised system libraries or all denial-of-service paths. The standalone helper command is not sandboxed by itself. Only preview trusted local files until independent review and native Mint validation are complete.
 
 Upstream: https://github.com/image-rs/image and https://github.com/LaurenzV/hayro.

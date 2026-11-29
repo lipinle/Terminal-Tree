@@ -9,6 +9,7 @@ use std::{
 };
 const LIMIT: usize = 20 + 1024 * 1024 * 3;
 const HELPER: &str = "tt-visual-preview";
+const SANDBOX: &str = "/usr/bin/bwrap";
 
 #[derive(Debug)]
 pub struct Frame {
@@ -52,6 +53,7 @@ pub fn installed() -> bool {
     crate::helper_paths::find(HELPER).is_some()
         && executable("/usr/bin/timeout")
         && executable("/usr/bin/prlimit")
+        && executable(SANDBOX)
 }
 pub fn format(path: &Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -99,6 +101,56 @@ pub fn render(path: &Path, page: u32, w: u32, h: u32) -> io::Result<Frame> {
 pub fn render_hd(path: &Path, page: u32, w: u32, h: u32) -> io::Result<Frame> {
     render_version(path, page, w, h, "rgb-v2", 1024)
 }
+// No home, current directory, host /tmp, display socket, or network is
+// mounted. Only the helper and runtime libraries are exposed read-only.
+// Never retry a failed sandbox with an unrestricted helper invocation.
+fn sandbox_command(helper: &Path) -> Command {
+    let mut command = Command::new("/usr/bin/timeout");
+    command.args([
+        "--kill-after=1s",
+        "3s",
+        "/usr/bin/prlimit",
+        "--as=805306368",
+        "--cpu=3",
+        "--",
+        SANDBOX,
+        "--unshare-all",
+        "--unshare-user",
+        "--die-with-parent",
+        "--new-session",
+        "--cap-drop",
+        "ALL",
+        "--clearenv",
+        "--setenv",
+        "LC_ALL",
+        "C",
+        "--dev",
+        "/dev",
+    ]);
+    // Support merged and unmerged /usr layouts without exposing /usr/local
+    // or executable directories. Dynamic loaders search these standard paths.
+    for dir in ["/usr/lib", "/usr/lib64", "/lib", "/lib64"] {
+        if Path::new(dir).is_dir() {
+            command.args(["--ro-bind", dir, dir]);
+        }
+    }
+    command
+        .arg("--ro-bind")
+        .arg(helper)
+        .args([
+            "/tt-helper",
+            "--chdir",
+            "/",
+            "--remount-ro",
+            "/",
+            "--",
+            "/tt-helper",
+        ])
+        .env_clear()
+        .env("LC_ALL", "C")
+        .current_dir("/");
+    command
+}
 fn render_version(
     path: &Path,
     page: u32,
@@ -111,7 +163,7 @@ fn render_version(
         return Err(io::Error::other("invalid preview bounds"));
     }
     if !installed() {
-        return Err(io::Error::other("Visual Preview add-on not installed"));
+        return Err(io::Error::other("Visual Preview requires the helper, timeout, prlimit and bubblewrap"));
     }
     let helper = crate::helper_paths::find(HELPER)
         .ok_or_else(|| io::Error::other("Visual Preview helper unavailable"))?;
@@ -121,22 +173,9 @@ fn render_version(
     if session.len() > 16 * 1024 * 1024 {
         return Err(io::Error::other("Visual Preview input exceeds 16 MiB"));
     }
-    let mut child = Command::new("/usr/bin/timeout")
-        .args([
-            "--kill-after=1s",
-            "3s",
-            "/usr/bin/prlimit",
-            "--as=805306368",
-            "--cpu=3",
-            "--",
-        ])
-        .arg(helper)
+    let mut child = sandbox_command(&helper)
         .args([version, kind])
         .args([page.to_string(), w.to_string(), h.to_string()])
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("LC_ALL", "C")
-        .current_dir("/")
         .stdin(Stdio::from(session.file().try_clone()?))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -155,7 +194,7 @@ fn render_version(
     session.verify()?;
     if !status.success() || bytes.len() > limit.min(LIMIT) {
         return Err(io::Error::other(
-            "Visual Preview failed or exceeded resource limits",
+            "Visual Preview sandbox failed or exceeded resource limits",
         ));
     }
     parse(&bytes, w, h, page)
@@ -185,6 +224,46 @@ mod tests {
         frame.width = usize::MAX;
         frame.height = usize::MAX;
         assert_eq!(frame.pixel(usize::MAX, usize::MAX), [0; 3]);
+    }
+    #[test]
+    #[ignore = "requires a functioning Linux bubblewrap user namespace"]
+    fn sandbox_isolates_host_files_environment_and_network() {
+        let sentinel = std::env::temp_dir().join(format!("tt-sandbox-{}", std::process::id()));
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&sentinel)
+            .unwrap();
+        let code = r#"
+import os, socket, sys
+assert not os.path.exists(sys.argv[1])
+assert not os.path.exists('/home')
+assert not os.path.exists('/run/user')
+assert not os.path.exists('/proc')
+assert 'HOME' not in os.environ and 'DISPLAY' not in os.environ
+assert all(name == 'lo' for _, name in socket.if_nameindex())
+try:
+    open('/escape', 'w')
+except OSError:
+    pass
+else:
+    raise AssertionError('sandbox root writable')
+print('TT_VISUAL_SANDBOX_OK')
+"#;
+        let output = sandbox_command(Path::new("/usr/bin/python3"))
+            .args(["-I", "-S", "-c", code])
+            .arg(&sentinel)
+            .stdin(Stdio::null())
+            .output();
+        drop(file);
+        fs::remove_file(&sentinel).unwrap();
+        let output = output.unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.stdout, b"TT_VISUAL_SANDBOX_OK\n");
     }
     #[test]
     fn strict_pixel_protocol() {

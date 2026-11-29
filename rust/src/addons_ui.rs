@@ -216,7 +216,8 @@ pub fn show(prefs: &mut super::app_settings::Preferences, last: Option<&str>) ->
             Some(4)=>super::page("Add-on installation help",&[
                 "eza / 7-Zip / Git: distribution packages.".into(),
                 "sudo apt install eza 7zip git".into(),
-                "Visual Preview: build separately from the source checkout.".into(),
+                "Visual Preview: build separately; requires bubblewrap.".into(),
+                "Linux Mint / Ubuntu: sudo apt install bubblewrap".into(),
                 "cargo +stable build --release --manifest-path visual-preview/Cargo.toml".into(),
                 "mkdir -p ~/.local/bin; install -m 700 visual-preview/target/release/tt-visual-preview ~/.local/bin/tt-visual-preview".into(),
                 "Enable Visual Preview and select an image/PDF.".into(),
