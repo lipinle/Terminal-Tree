@@ -282,8 +282,7 @@ impl<'a> Trash<'a> {
         let data = engine.parent_for(&data_home.join("Trash"))?;
         let metadata = data.metadata()?;
         require(
-            metadata.uid() == rustix::process::getuid().as_raw()
-                && metadata.mode() & 0o022 == 0,
+            metadata.uid() == rustix::process::getuid().as_raw() && metadata.mode() & 0o022 == 0,
             "owned workspace data directory required",
         )?;
         let root = data_home.join("Trash");
@@ -339,7 +338,9 @@ impl<'a> Trash<'a> {
     fn workspace_dir(&self, name: &str) -> io::Result<File> {
         self.workspace_data_dir()?;
         let root = self.engine.parent_for(&self.root.join(name))?;
-        let f = self.engine.parent_for(&self.root.join(name).join("entry"))?;
+        let f = self
+            .engine
+            .parent_for(&self.root.join(name).join("entry"))?;
         for dir in [&root, &f] {
             let m = dir.metadata()?;
             require(

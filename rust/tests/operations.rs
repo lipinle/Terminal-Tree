@@ -294,7 +294,9 @@ fn scoped_trash_initializes_private_dirs_and_rejects_redirected_data() {
         .unwrap()
         .path();
     assert_eq!(fs::read(&item).unwrap(), b"original");
-    trash.restore(&trash.review_restore(&item).unwrap()).unwrap();
+    trash
+        .restore(&trash.review_restore(&item).unwrap())
+        .unwrap();
     assert_eq!(fs::read(&source).unwrap(), b"original");
     let review = e.review(&source).unwrap();
     fs::rename(&data, f.root.join("old-data")).unwrap();

@@ -33,6 +33,16 @@ RETAINED_CASES = (
     "retained-after-sync",
     "retained-done",
 )
+SCOPED_CASES = (
+    "scoped-trash-journal",
+    "scoped-trash-info-synced",
+    "scoped-trash-commit",
+    "scoped-trash-before-sync",
+    "scoped-trash-after-sync",
+    "scoped-trash-done",
+    "scoped-first-trash-journal",
+    "scoped-first-trash-done",
+)
 PERSONAL_CASES = (
     "trash-journal",
     "trash-info-synced",
@@ -111,10 +121,10 @@ def main():
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--engine", choices=("rust",), default="rust")
     parser.add_argument("--fixture", choices=("file", "tree"), action="append")
-    parser.add_argument("--case", choices=CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES, action="append")
+    parser.add_argument("--case", choices=CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES + SCOPED_CASES, action="append")
     args = parser.parse_args()
     args.logs.mkdir(parents=True, exist_ok=True)
-    cases = args.case or (CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES)
+    cases = args.case or (CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES + SCOPED_CASES)
     fixtures = args.fixture or ("file", "tree")
     total = 0
     for fixture in fixtures:

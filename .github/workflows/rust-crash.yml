@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [file, tree]
-        group: [transfer-trash, restore-purge, archive]
+        group: [transfer-trash, restore-purge, archive, scoped-trash]
         include:
           - fixture: file
             group: retained
@@ -58,6 +58,8 @@ jobs:
             cases=(restore-journal restore-before-sync restore-after-sync restore-info-before-sync restore-info-after-sync restore-done purge-journal purge-entry-before-sync purge-entry-after-sync purge-data-synced purge-info-before-sync purge-info-after-sync purge-done)
           elif [[ "$TT_GROUP" == archive ]]; then
             cases=(extract-journal extract-directory extract-data extract-before-verify extract-before-publish extract-commit extract-before-sync extract-after-sync extract-done)
+          elif [[ "$TT_GROUP" == scoped-trash ]]; then
+            cases=(scoped-trash-journal scoped-trash-info-synced scoped-trash-commit scoped-trash-before-sync scoped-trash-after-sync scoped-trash-done scoped-first-trash-journal scoped-first-trash-done)
           elif [[ "$TT_GROUP" == retained && "$TT_FIXTURE" == file ]]; then
             cases=(retained-prepare retained-verify retained-before-publish retained-commit retained-before-sync retained-after-sync retained-done)
           else
@@ -70,8 +72,8 @@ jobs:
           ns = runpy.run_path("tests/crash/run_vm_tests.py")
           groups = re.findall(r"^\s+cases=\(([^)]+)\)", Path(".github/workflows/rust-crash.yml").read_text(), re.M)
           all_cases = [case for group in groups for case in group.split()]
-          assert [len(g.split()) for g in groups] == [13, 13, 9, 7]
-          assert sorted(all_cases) == sorted(ns["CASES"] + ns["PERSONAL_CASES"] + ns["ARCHIVE_CASES"] + ns["RETAINED_CASES"])
+          assert [len(g.split()) for g in groups] == [13, 13, 9, 8, 7]
+          assert sorted(all_cases) == sorted(ns["CASES"] + ns["PERSONAL_CASES"] + ns["ARCHIVE_CASES"] + ns["RETAINED_CASES"] + ns["SCOPED_CASES"])
           PY
           args=()
           for case in "${cases[@]}"; do args+=(--case "$case"); done

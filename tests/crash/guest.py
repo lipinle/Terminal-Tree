@@ -42,6 +42,16 @@ RETAINED_CASES = (
     "retained-after-sync",
     "retained-done",
 )
+SCOPED_CASES = (
+    "scoped-trash-journal",
+    "scoped-trash-info-synced",
+    "scoped-trash-commit",
+    "scoped-trash-before-sync",
+    "scoped-trash-after-sync",
+    "scoped-trash-done",
+    "scoped-first-trash-journal",
+    "scoped-first-trash-done",
+)
 PERSONAL_CASES = (
     "trash-journal",
     "trash-info-synced",
@@ -240,7 +250,7 @@ def personal_entries(path):
     return result
 
 
-def prepare_personal(case, fixture):
+def prepare_personal(case, fixture, first_use=False):
     prepare(fixture)
     # Purge intentionally refuses hard-linked payloads. Use independent files
     # for its recursive fixture, keeping the rest of the tree unchanged.
@@ -249,7 +259,9 @@ def prepare_personal(case, fixture):
         link.unlink()
         link.write_bytes(DATA)
         os.chmod(link, 0o640)
-    for p in (TRASH, TRASH / "files", TRASH / "info", JOURNAL):
+    dirs = (TRASH.parent, JOURNAL) if first_use else (
+        TRASH, TRASH / "files", TRASH / "info", JOURNAL)
+    for p in dirs:
         p.mkdir(parents=True, exist_ok=True)
         p.chmod(0o700)
     # The actual production personal policy must run as a normal user.
@@ -269,15 +281,23 @@ def prepare_personal(case, fixture):
         info.chmod(0o600)
         os.chown(info, 1000, 1000)
     # Additional Trash sentinel: purge must not touch other Trash entries.
-    (TRASH / "files/unrelated").write_text("trash sentinel", encoding="ascii")
-    (TRASH / "info/unrelated.trashinfo").write_text("sentinel metadata", encoding="ascii")
+    if not first_use:
+        (TRASH / "files/unrelated").write_text("trash sentinel", encoding="ascii")
+        (TRASH / "info/unrelated.trashinfo").write_text("sentinel metadata", encoding="ascii")
+    else:
+        require(not TRASH.exists(), "first-use fixture already has Trash")
     os.sync()
 
 
-def verify_personal(case, fixture):
+def verify_personal(case, fixture, marker=None, first_use=False):
     require(SENTINEL.read_text() == "do not modify", "unrelated home data changed")
-    require((TRASH / "files/unrelated").read_text() == "trash sentinel", "unrelated Trash data changed")
-    require((TRASH / "info/unrelated.trashinfo").read_text() == "sentinel metadata", "unrelated Trash metadata changed")
+    if not first_use:
+        require((TRASH / "files/unrelated").read_text() == "trash sentinel", "unrelated Trash data changed")
+        require((TRASH / "info/unrelated.trashinfo").read_text() == "sentinel metadata", "unrelated Trash metadata changed")
+    for directory in (TRASH, TRASH / "files", TRASH / "info"):
+        st = directory.lstat()
+        require(stat.S_ISDIR(st.st_mode) and stat.S_IMODE(st.st_mode) == 0o700
+                and st.st_uid == 1000, "Trash directory not private and owned")
     op = ("native-trash" if case.startswith("trash-") else
           "restore" if case.startswith("restore-") else "permanent-delete")
     pending = list(JOURNAL.glob("*.pending.json"))
@@ -285,7 +305,7 @@ def verify_personal(case, fixture):
     completed = case.endswith("-done")
     require(len(pending) == (0 if completed else 1) and len(done) == (1 if completed else 0),
             "incorrect durable journal state")
-    record = json.loads((done if completed else pending)[0].read_text())
+    record = read_record((done if completed else pending)[0], 1000)
     require(record["operation"] == op, "incorrect journal operation")
     item = Path(record["destination"]) if op == "native-trash" else TRASH / "files/source.bin"
     info = Path(record["stage"])
@@ -294,8 +314,10 @@ def verify_personal(case, fixture):
     require(record["source"] == str(SOURCE if op == "native-trash" else item), "wrong source")
     require(record["destination"] == (str(item) if op == "native-trash" else str(SOURCE) if op == "restore" else None), "wrong destination")
     src, dst, meta = SOURCE.exists(), item.exists(), info.exists()
-    require(set((TRASH / "files").iterdir()) <= {item, TRASH / "files/unrelated"}, "unexpected Trash entries")
-    require(set((TRASH / "info").iterdir()) <= {info, TRASH / "info/unrelated.trashinfo"}, "unexpected Trash metadata")
+    allowed_files = {item} if first_use else {item, TRASH / "files/unrelated"}
+    allowed_info = {info} if first_use else {info, TRASH / "info/unrelated.trashinfo"}
+    require(set((TRASH / "files").iterdir()) <= allowed_files, "unexpected Trash entries")
+    require(set((TRASH / "info").iterdir()) <= allowed_info, "unexpected Trash metadata")
     if meta:
         raw = info.read_text(encoding="ascii").splitlines()
         paths = [x[5:] for x in raw if x.startswith("Path=")]
@@ -313,7 +335,7 @@ def verify_personal(case, fixture):
             require(not dst or meta, "trashed payload has no restore metadata")
             if case == "trash-journal":
                 require(src and not meta, "mutation before metadata publication")
-            if case == "trash-info-synced":
+            if case in ("trash-info-synced", "trash-commit"):
                 require(src and meta, "synced metadata missing")
             if case in ("trash-after-sync", "trash-done"):
                 require(dst and meta, "synced Trash data missing")
@@ -349,7 +371,7 @@ def verify_personal(case, fixture):
         if case in ("purge-journal", "purge-entry-before-sync",
                     "purge-entry-after-sync", "purge-data-synced"):
             require(meta, "purge metadata removed before data sync")
-    print(f"TT_PASS {case} source={src} trash={dst} info={meta} pending={len(pending)}", flush=True)
+    print(f"TT_PASS {marker or case} source={src} trash={dst} info={meta} pending={len(pending)}", flush=True)
 
 
 def archive_entries(fixture):
@@ -470,7 +492,7 @@ def main():
     args = dict(token.split("=", 1) for token in Path("/proc/cmdline").read_text().split()
                 if "=" in token)
     case = args.get("tt_case")
-    require(case in CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES, "invalid case")
+    require(case in CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES + SCOPED_CASES, "invalid case")
     require(args.get("tt_engine") == "rust", "native crash-test engine required")
     fixture = args.get("tt_fixture", "file")
     require(fixture in ("file", "tree"), "invalid fixture")
@@ -493,6 +515,18 @@ def main():
         subprocess.run(["/tt/tt-crash-probe", case, fixture], env=env,
                        user=1000, group=1000, extra_groups=[], check=True)
         raise RuntimeError("retained probe unexpectedly returned")
+    if case in SCOPED_CASES:
+        first = case.startswith("scoped-first-")
+        operation = case.removeprefix("scoped-first-" if first else "scoped-")
+        if args.get("tt_phase") == "verify":
+            verify_personal(operation, fixture, marker=case, first_use=first)
+            return
+        require(args.get("tt_phase") == "execute", "invalid phase")
+        prepare_personal(operation, fixture, first_use=first)
+        env = dict(os.environ, HOME=str(WORK), XDG_DATA_HOME=str(TRASH.parent))
+        subprocess.run(["/tt/tt-crash-probe", case, fixture], env=env,
+                       user=1000, group=1000, extra_groups=[], check=True)
+        raise RuntimeError("native scoped Trash probe unexpectedly returned")
     if case in PERSONAL_CASES:
         if args.get("tt_phase") == "execute":
             prepare_personal(case, fixture)

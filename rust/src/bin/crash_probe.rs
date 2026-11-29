@@ -51,6 +51,14 @@ const CASES: &[&str] = &[
     "retained-before-sync",
     "retained-after-sync",
     "retained-done",
+    "scoped-trash-journal",
+    "scoped-trash-info-synced",
+    "scoped-trash-commit",
+    "scoped-trash-before-sync",
+    "scoped-trash-after-sync",
+    "scoped-trash-done",
+    "scoped-first-trash-journal",
+    "scoped-first-trash-done",
 ];
 fn fail(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -151,6 +159,31 @@ fn run() -> io::Result<()> {
         engine.move_retaining_source(&review, &destination, &mut checkpoint)?;
         checkpoint("retained-done")?;
         return Err(fail("expected retained cut point was not reached"));
+    }
+    let scoped = case.starts_with("scoped-");
+    if scoped {
+        require(
+            rustix::process::getuid().as_raw() == 1000
+                && rustix::process::geteuid().as_raw() == 1000,
+            "unprivileged scoped Trash guest required",
+        )?;
+        let home = Path::new(ROOT).join("work");
+        let journal = Path::new(ROOT).join("state/terminal-tree/operations");
+        let data = home.join(".local/share");
+        let e = Engine::new(&home, &journal)?;
+        let trash = Trash::new(&e, &data)?;
+        let expected = case
+            .strip_prefix("scoped-first-")
+            .or_else(|| case.strip_prefix("scoped-"))
+            .ok_or_else(|| fail("invalid scoped case"))?;
+        let mut checkpoint = |point: &str| {
+            if point == expected {
+                pause_at(&case, &case)?;
+            }
+            Ok(())
+        };
+        trash.send_with(&e.review(&home.join("source.bin"))?, &mut checkpoint)?;
+        return Err(fail("expected scoped Trash cut point was not reached"));
     }
     let personal =
         case.starts_with("trash-") || case.starts_with("restore-") || case.starts_with("purge-");
