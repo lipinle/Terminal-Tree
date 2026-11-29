@@ -743,6 +743,75 @@ impl State {
         true
     }
 
+    // Guided controls leave focus in the file manager. No raw shell key is
+    // repurposed as menu navigation while the shell has keyboard focus.
+    #[cfg(feature = "native-ops")]
+    fn terminal_controls(
+        &mut self,
+        model: &mut Model,
+        w: u16,
+        full_h: u16,
+        l: Layout,
+    ) -> io::Result<()> {
+        let labels = [
+            "Insert text (does not send Enter)".into(),
+            "Send Enter / run input".into(),
+            "Send Backspace".into(),
+            "Send Up (history / application)".into(),
+            "Send Down (history / application)".into(),
+            "Send Left".into(),
+            "Send Right".into(),
+            "Send Escape".into(),
+            "Send Ctrl+C (interrupt)".into(),
+            "Scroll output up".into(),
+            "Scroll output down".into(),
+            "Start or close interactive shell".into(),
+        ];
+        if full_h < 16 {
+            return Err(io::Error::other("terminal panel needs at least 16 rows"));
+        }
+        let Some(index) = crate::choose_menu("Terminal controls | Esc returns to files", &labels)?
+        else {
+            return Ok(());
+        };
+        self.prefs.terminal_visible = true;
+        match index {
+            0 => {
+                if let Some(text) = crate::text_prompt::prompt("Insert terminal text:")? {
+                    self.terminal_panel.insert_text(&text)?;
+                }
+            }
+            1..=8 => {
+                let code = [
+                    KeyCode::Enter,
+                    KeyCode::Backspace,
+                    KeyCode::Up,
+                    KeyCode::Down,
+                    KeyCode::Left,
+                    KeyCode::Right,
+                    KeyCode::Esc,
+                    KeyCode::Char('c'),
+                ][index - 1];
+                let mods = if index == 8 {
+                    KeyModifiers::CONTROL
+                } else {
+                    KeyModifiers::NONE
+                };
+                self.terminal_panel
+                    .input(KeyEvent::new(code, mods), &model.directory)?;
+            }
+            9 | 10 => self.terminal_panel.scroll(index == 9),
+            11 => {
+                let event = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT));
+                self.handle_terminal_input(&event, model, w, full_h, l)?;
+            }
+            _ => (),
+        }
+        self.terminal_panel.focused = false;
+        self.frame_cache.invalidate();
+        Ok(())
+    }
+
     #[cfg(feature = "native-ops")]
     fn handle_terminal_input(
         &mut self,
@@ -830,8 +899,18 @@ impl State {
         }
         if self.location.is_none() {
             if let Event::Key(k) = event {
+                if k.modifiers == KeyModifiers::ALT
+                    && matches!(k.code, KeyCode::Char('s' | 'h' | 't'))
+                    && k.kind != KeyEventKind::Press
+                {
+                    return Ok(true);
+                }
                 if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::ALT {
                     match k.code {
+                        KeyCode::Char('m') if !self.terminal_panel.focused => {
+                            self.terminal_controls(model, w, full_h, l)?;
+                            return Ok(true);
+                        }
                         KeyCode::Char('s') => {
                             if self.terminal_panel.interactive() {
                                 if crate::choose(

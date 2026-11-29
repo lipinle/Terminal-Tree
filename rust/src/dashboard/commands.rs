@@ -111,6 +111,11 @@ impl State {
                 KeyModifiers::ALT,
             ));
             commands.push((
+                "Terminal controls (Alt+M)",
+                KeyCode::Char('m'),
+                KeyModifiers::ALT,
+            ));
+            commands.push((
                 "Focus terminal (Alt+T)",
                 KeyCode::Char('t'),
                 KeyModifiers::ALT,

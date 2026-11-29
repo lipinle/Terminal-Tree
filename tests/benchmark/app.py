@@ -120,6 +120,11 @@ def main(binary):
             (b"\x1b[<0;104;17M", b"Terminal / PTY *"),
             (b"printf '%s\\n' \"$TT_UI\"\r", b"kept"),
             (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
+            (b"\x1bm", b"Terminal controls"),
+            (b"\r", b"Insert terminal text:"),
+            (b"printf 'guided:%s\\n' \"$TT_UI\"\r", b"Terminal / PTY |"),
+            (b"\x1bm", b"Terminal controls"),
+            (b"\x1b[B\r", b"guided:kept"),
             (b"\x1bs", b"Close interactive shell?"),
             (b"\x1b[B\r", b"Terminal / Bash |"),
         ])

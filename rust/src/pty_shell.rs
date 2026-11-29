@@ -184,11 +184,23 @@ impl Shell {
                 _ => (),
             }
         }
+        self.enqueue(&bytes)
+    }
+
+    fn enqueue(&mut self, bytes: &[u8]) -> io::Result<()> {
         if self.input.len() + bytes.len() > INPUT_LIMIT {
             return Err(io::Error::other("PTY input queue full"));
         }
-        self.input.extend(bytes);
+        self.input.extend_from_slice(bytes);
         Ok(())
+    }
+
+    // Only bounded printable text; Enter and other controls remain separate actions.
+    pub fn insert_text(&mut self, text: &str) -> io::Result<()> {
+        if text.len() > 4096 || text.chars().any(char::is_control) {
+            return Err(io::Error::other("invalid PTY text input"));
+        }
+        self.enqueue(text.as_bytes())
     }
     pub fn alternate(&self) -> bool {
         self.screen.alternate()

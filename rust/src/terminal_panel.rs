@@ -292,6 +292,23 @@ impl Panel {
         self.scroll = 0;
         Ok(true)
     }
+    pub fn insert_text(&mut self, text: &str) -> io::Result<()> {
+        if text.len() > 4096 || text.chars().any(char::is_control) {
+            return Err(io::Error::other("invalid terminal text input"));
+        }
+        if let Some(shell) = &mut self.shell {
+            shell.insert_text(text)?;
+        } else {
+            if self.running() || self.input.len() + text.len() > 4096 {
+                return Err(io::Error::other("terminal input unavailable or full"));
+            }
+            self.input.insert_str(self.cursor, text);
+            self.cursor += text.len();
+        }
+        self.scroll = 0;
+        Ok(())
+    }
+
     pub fn input(&mut self, key: KeyEvent, directory: &Path) -> io::Result<()> {
         if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
             return Ok(());
