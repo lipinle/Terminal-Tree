@@ -790,8 +790,7 @@ pub(crate) fn browse(
             Event::Key(key) if pane_key_allowed(key, &keymap) => {
                 if key.code == KeyCode::Esc
                     || key.code == KeyCode::Char('q')
-                    || (key.code == KeyCode::Char('c')
-                        && key.modifiers == KeyModifiers::CONTROL)
+                    || (key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL)
                 {
                     break;
                 }
@@ -983,16 +982,27 @@ mod tests {
                 KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat),
                 &map
             ));
-            assert!(pane_key_allowed(KeyEvent::new(code, KeyModifiers::NONE), &map));
+            assert!(pane_key_allowed(
+                KeyEvent::new(code, KeyModifiers::NONE),
+                &map
+            ));
         }
-        for code in [KeyCode::Up, KeyCode::Down, KeyCode::PageUp, KeyCode::PageDown] {
+        for code in [
+            KeyCode::Up,
+            KeyCode::Down,
+            KeyCode::PageUp,
+            KeyCode::PageDown,
+        ] {
             assert!(pane_key_allowed(
                 KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat),
                 &map
             ));
         }
         for code in [KeyCode::Char('c'), KeyCode::Char('p')] {
-            assert!(pane_key_allowed(KeyEvent::new(code, KeyModifiers::CONTROL), &map));
+            assert!(pane_key_allowed(
+                KeyEvent::new(code, KeyModifiers::CONTROL),
+                &map
+            ));
             assert!(!pane_key_allowed(
                 KeyEvent::new(code, KeyModifiers::CONTROL | KeyModifiers::ALT),
                 &map

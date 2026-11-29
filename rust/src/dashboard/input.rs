@@ -968,6 +968,15 @@ impl State {
         writable: bool,
     ) -> io::Result<Option<Event>> {
         let h = l.height;
+        // Do not retarget file actions on unsupported modified clicks.
+        let mark = mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && mouse.modifiers == KeyModifiers::CONTROL;
+        let actions = writable
+            && mouse.kind == MouseEventKind::Down(MouseButton::Right)
+            && mouse.modifiers == KeyModifiers::SHIFT;
+        if mouse.modifiers != KeyModifiers::NONE && !mark && !actions {
+            return Ok(None);
+        }
         if mouse.kind == MouseEventKind::Down(MouseButton::Left)
             && mouse.row == 0
             && mouse.modifiers == KeyModifiers::NONE
@@ -1025,6 +1034,12 @@ impl State {
                     if index < model.entries.len() =>
                 {
                     model.selected = index;
+                    if actions {
+                        return Ok(Some(Event::Key(KeyEvent::new(
+                            KeyCode::F(6),
+                            KeyModifiers::NONE,
+                        ))));
+                    }
                     if mouse.kind == MouseEventKind::Down(MouseButton::Right)
                         && mouse.modifiers == KeyModifiers::NONE
                     {
@@ -1089,6 +1104,12 @@ impl State {
                         let index = model.top + offset;
                         if index < model.entries.len() {
                             model.selected = index;
+                            if actions {
+                                return Ok(Some(Event::Key(KeyEvent::new(
+                                    KeyCode::F(6),
+                                    KeyModifiers::NONE,
+                                ))));
+                            }
                             if mouse.kind == MouseEventKind::Down(MouseButton::Right)
                                 && mouse.modifiers == KeyModifiers::NONE
                             {
@@ -1617,6 +1638,38 @@ mod tests {
                 KeyModifiers::NONE
             )))
         );
+        assert_eq!(std::fs::read(f.0.join("second")).unwrap(), b"b");
+        for dual in [false, true] {
+            state.dual = dual;
+            state.active_right = false;
+            model.selected = 0;
+            click.column = l.first();
+            click.kind = MouseEventKind::Down(MouseButton::Right);
+            click.modifiers = KeyModifiers::ALT;
+            assert_eq!(
+                state
+                    .handle_mouse_input(click, &mut model, l, true)
+                    .unwrap(),
+                None
+            );
+            assert_eq!(model.selected, 0);
+            click.modifiers = KeyModifiers::SHIFT;
+            assert_eq!(
+                state
+                    .handle_mouse_input(click, &mut model, l, false)
+                    .unwrap(),
+                None
+            );
+            assert_eq!(model.selected, 0);
+            assert_eq!(
+                state
+                    .handle_mouse_input(click, &mut model, l, true)
+                    .unwrap(),
+                Some(Event::Key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE)))
+            );
+            assert_eq!(model.selected, 1);
+        }
+        assert_eq!(std::fs::read(f.0.join("first")).unwrap(), b"a");
         assert_eq!(std::fs::read(f.0.join("second")).unwrap(), b"b");
     }
 }
