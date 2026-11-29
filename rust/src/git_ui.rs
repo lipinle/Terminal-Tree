@@ -116,11 +116,16 @@ pub fn show(directory: &Path, enabled: bool) -> io::Result<()> {
             }
             Some(5) if editing=>{
                 if staged.is_empty(){super::page("Commit",&["Stage a file first.".into()])?;continue;}
+                let reviewed_index=repo.staged_identity()?;
                 let mut summary:Vec<_>=staged.iter().map(Change::label).collect();
                 summary.extend(repo.staged_summary()?);
+                if repo.staged_identity()? != reviewed_index {
+                    super::page("Commit", &["Staged content changed while preparing review. Refresh and review again.".into()])?;
+                    continue;
+                }
                 super::page("Review all staged files before committing",&summary)?;
                 if let Some(message)=super::workspace::prompt("Commit message (describe what changed):")?{
-                    if !message.trim().is_empty()&&review("Create local commit from all staged files?",&message)?{show_result("Commit",repo.commit(&message,&staged))?;}
+                    if !message.trim().is_empty()&&review("Create local commit from all staged files?",&message)?{show_result("Commit",repo.commit(&message,&staged,&reviewed_index))?;}
                 }
             }
             Some(6) if editing=>{

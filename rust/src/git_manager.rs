@@ -230,7 +230,17 @@ impl Repo {
             "--no-renames",
         ])
     }
-    pub fn commit(&self, message: &str, reviewed: &[Change]) -> io::Result<()> {
+    /// Read exact staged object IDs and modes, not only status letters.
+    /// The companion output budget also bounds this review snapshot.
+    pub fn staged_identity(&self) -> io::Result<Vec<u8>> {
+        run(&self.root, &args(&["ls-files", "--stage", "-z"]))
+    }
+    pub fn commit(
+        &self,
+        message: &str,
+        reviewed: &[Change],
+        reviewed_index: &[u8],
+    ) -> io::Result<()> {
         self.check_write()?;
         if message.trim().is_empty()
             || message.len() > 4096
@@ -247,6 +257,9 @@ impl Repo {
                 .all(|(a, b)| a.path == b.path && a.index == b.index && a.work == b.work)
         {
             return Err(err("staged paths changed; review again"));
+        }
+        if self.staged_identity()? != reviewed_index {
+            return Err(err("staged content changed; review again"));
         }
         run(
             &self.root,
@@ -304,7 +317,21 @@ mod tests {
         std::fs::write(root.join("a"), "first").unwrap();
         let repo = Repo::discover(&root).unwrap();
         repo.stage(&repo.status().unwrap()[0], true).unwrap();
-        repo.commit("first", &repo.status().unwrap()).unwrap();
+        let reviewed = repo.status().unwrap();
+        let reviewed_index = repo.staged_identity().unwrap();
+        std::fs::write(root.join("a"), "changed after review").unwrap();
+        repo.stage(&repo.status().unwrap()[0], true).unwrap();
+        assert!(repo
+            .commit("stale", &reviewed, &reviewed_index)
+            .is_err());
+        std::fs::write(root.join("a"), "first").unwrap();
+        repo.stage(&repo.status().unwrap()[0], true).unwrap();
+        repo.commit(
+            "first",
+            &repo.status().unwrap(),
+            &repo.staged_identity().unwrap(),
+        )
+        .unwrap();
         std::fs::write(root.join("a"), "second").unwrap();
         let change = repo.status().unwrap().remove(0);
         assert!(repo
