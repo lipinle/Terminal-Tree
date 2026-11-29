@@ -117,28 +117,8 @@ impl State {
         };
         if category == 2 && cfg!(feature = "native-ops") {
             commands.push((
-                "Toggle terminal panel (Alt+H)",
-                KeyCode::Char('h'),
-                KeyModifiers::ALT,
-            ));
-            commands.push((
-                "Terminal controls (Alt+M)",
-                KeyCode::Char('m'),
-                KeyModifiers::ALT,
-            ));
-            commands.push((
-                "Focus terminal (Alt+T)",
-                KeyCode::Char('t'),
-                KeyModifiers::ALT,
-            ));
-            commands.push((
                 "Expand visual preview (Alt+V)",
                 KeyCode::Char('v'),
-                KeyModifiers::ALT,
-            ));
-            commands.push((
-                "Start or close interactive shell (Alt+S)",
-                KeyCode::Char('s'),
                 KeyModifiers::ALT,
             ));
             commands.push(("Hex preview (Shift+F8)", KeyCode::F(8), KeyModifiers::SHIFT));

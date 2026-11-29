@@ -59,7 +59,6 @@ const TOPICS: &[Topic] = &[
             ("Left click", "Select an entry; enter it if it is a folder."),
             ("Right click", "Select an entry without entering (Browse); open context menu (App)."),
             ("[Keys]", "Open the shared mouse keyboard in supported text fields. Apply edits the text; use the parent dialog to submit. Cancel preserves the original."),
-            ("[Focus] / [Files]", "Switch between the terminal panel and files without closing the shell."),
         ],
     },
     Topic {

@@ -20,53 +20,7 @@ use terminal_tree::{display_name, Model};
 
 impl State {
     #[cfg(feature = "native-ops")]
-    fn draw_terminal(
-        &mut self,
-        out: &mut impl Write,
-        h: u16,
-        l: Layout,
-        model: &Model,
-    ) -> io::Result<()> {
-        let (left, top, width, rows) = self.terminal_rect(h, l);
-        if rows >= 3 && width >= 4 {
-            self.terminal_panel.resize_shell(
-                crate::terminal_panel::content_width(width),
-                rows.saturating_sub(3),
-            )?;
-            self.terminal_panel.draw(
-                out,
-                crate::terminal_panel::PanelRect {
-                    left,
-                    top,
-                    rows,
-                    width,
-                },
-                &model.directory,
-                &self.prefs,
-            )?;
-        }
-        Ok(())
-    }
-    #[cfg(feature = "native-ops")]
-    fn terminal_button(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
-        const X: u16 = 63;
-        let label = if self.terminal_panel.running() {
-            "[Terminal*]"
-        } else if self.prefs.terminal_visible {
-            "[Terminal -]"
-        } else {
-            "[Terminal +]"
-        };
-        if width >= X + label.len() as u16 {
-            queue!(
-                out,
-                MoveTo(X, 0),
-                SetBackgroundColor(self.prefs.selection),
-                SetForegroundColor(self.prefs.foreground),
-                Print(label),
-                SetBackgroundColor(self.prefs.background)
-            )?;
-        }
+    fn git_button(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
         if width >= 83 {
             queue!(
                 out,
@@ -116,10 +70,6 @@ impl State {
         if self.menu_focused {
             return "MENU ACTIVE | Right/Enter open | Down/Left return to files";
         }
-        #[cfg(feature = "native-ops")]
-        if self.terminal_panel.focused && self.prefs.terminal_visible {
-            return "TERMINAL ACTIVE | Alt+T Files | Alt+H Hide | Alt+S Shell";
-        }
         if self.preview_focused {
             return "PREVIEW ACTIVE | Up/Down scroll | Left/Esc files | Ctrl+O focus";
         }
@@ -159,14 +109,6 @@ impl State {
     }
     fn task_label(&self) -> &'static str {
         #[cfg(feature = "native-ops")]
-        if self.terminal_panel.interactive() {
-            return "PTY active";
-        }
-        #[cfg(feature = "native-ops")]
-        if self.terminal_panel.running() {
-            return "Bash running";
-        }
-        #[cfg(feature = "native-ops")]
         if self.preview_worker.busy() || self.content_worker.busy() {
             return "Preview loading";
         }
@@ -187,8 +129,7 @@ impl State {
             clipboard,
             marked_count,
         } = status;
-        let (w, full_h) = terminal::size()?;
-        let h = full_h - self.panel_rows(full_h);
+        let (w, h) = terminal::size()?;
         let width = w.saturating_sub(1);
         let mut out = Vec::new();
         queue!(
@@ -207,14 +148,14 @@ impl State {
             SetBackgroundColor(self.prefs.background)
         )?;
         #[cfg(feature = "native-ops")]
-        self.terminal_button(&mut out, width)?;
+        self.git_button(&mut out, width)?;
         draw_reset_button(&mut out, width, &self.prefs)?;
         self.draw_menu_focus(&mut out, width)?;
         if h < 8 {
             queue!(out, ResetColor)?;
             return self
                 .frame_cache
-                .present(out, w, full_h, self.prefs.background);
+                .present(out, w, h, self.prefs.background);
         }
         let side = if self.active_right { "Right" } else { "Left" };
         let mode = if personal {
@@ -354,11 +295,9 @@ impl State {
                 usize::from(width)
             ))
         )?;
-        #[cfg(feature = "native-ops")]
-        self.draw_terminal(&mut out, full_h, self.layout(w, h), model)?;
         queue!(out, ResetColor)?;
         self.frame_cache
-            .present(out, w, full_h, self.prefs.background)
+            .present(out, w, h, self.prefs.background)
     }
 
     pub fn draw(
@@ -384,8 +323,7 @@ impl State {
             clipboard,
             marked_count,
         } = status;
-        let (w, full_h) = terminal::size()?;
-        let h = full_h - self.panel_rows(full_h);
+        let (w, h) = terminal::size()?;
         let l = self.layout(w, h);
         if l.sidebar == 0 {
             self.side_focus = false;
@@ -410,7 +348,7 @@ impl State {
             SetBackgroundColor(self.prefs.background)
         )?;
         #[cfg(feature = "native-ops")]
-        self.terminal_button(&mut out, l.width)?;
+        self.git_button(&mut out, l.width)?;
         draw_reset_button(&mut out, l.width, &self.prefs)?;
         self.draw_menu_focus(&mut out, l.width)?;
         if h < 8 {
@@ -423,7 +361,7 @@ impl State {
             queue!(out, ResetColor)?;
             return self
                 .frame_cache
-                .present(out, w, full_h, self.prefs.background);
+                .present(out, w, h, self.prefs.background);
         }
         let mode = if personal {
             "Personal"
@@ -553,7 +491,7 @@ impl State {
         } else {
             model.viewport(cells.capacity())
         };
-        self.draw_sidebar(&mut out, model, full_h, l)?;
+        self.draw_sidebar(&mut out, model, h, l)?;
         self.draw_preview_rows(&mut out, l, cap)?;
         self.draw_file_rows(&mut out, model, l, cells, start..end, &marked)?;
         let safety = if self.expanded_tree.is_some() {
@@ -593,18 +531,16 @@ impl State {
         };
         queue!(
             out,
-            MoveTo(0, full_h - 3),
+            MoveTo(0, h - 3),
             Print(crate::clip(&status, usize::from(l.width))),
-            MoveTo(0, full_h - 2),
+            MoveTo(0, h - 2),
             Print(crate::clip(&detail, usize::from(l.width))),
-            MoveTo(0, full_h - 1),
+            MoveTo(0, h - 1),
             Print(crate::clip(
                 self.controls(searching, writable, l.width),
                 usize::from(l.width)
             ))
         )?;
-        #[cfg(feature = "native-ops")]
-        self.draw_terminal(&mut out, full_h, l, model)?;
         queue!(out, ResetColor)?;
         #[cfg(feature = "native-ops")]
         if l.preview == 0
@@ -616,7 +552,7 @@ impl State {
             self.graphics_placed = false;
         }
         self.frame_cache
-            .present(out, w, full_h, self.prefs.background)?;
+            .present(out, w, h, self.prefs.background)?;
         #[cfg(feature = "native-ops")]
         if l.preview > 0
             && self.visual_bitmap
@@ -665,10 +601,10 @@ impl State {
         &mut self,
         out: &mut impl Write,
         model: &Model,
-        full_h: u16,
+        h: u16,
         l: Layout,
     ) -> io::Result<()> {
-        let side_cap = usize::from(full_h.saturating_sub(7)).max(1);
+        let side_cap = usize::from(h.saturating_sub(7)).max(1);
         if self.side_cursor < self.side_top {
             self.side_top = self.side_cursor;
         }

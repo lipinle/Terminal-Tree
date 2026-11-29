@@ -199,10 +199,6 @@ impl State {
     }
 
     pub fn remap_input(&self, mut event: Event, searching: bool) -> Event {
-        #[cfg(feature = "native-ops")]
-        if self.terminal_panel.focused {
-            return event;
-        }
         if !searching && self.location.is_none() {
             if let Event::Key(key) = &mut event {
                 if key.modifiers == KeyModifiers::NONE {
@@ -280,8 +276,7 @@ impl State {
                 format!("Hidden files: {}", model.hidden),
                 format!("Layout zoom: {}", self.zoom),
                 format!("File view: {}", self.view.name()),
-                "Reset layout / hide preview and terminal".into(),
-                format!("Terminal panel: {}", self.prefs.terminal_visible),
+                "Reset layout / hide preview".into(),
                 format!("List type column: {}", self.prefs.list_details),
                 "Resize panels".into(),
             ];
@@ -316,15 +311,8 @@ impl State {
                     View::List => View::Tree,
                 }),
                 Some(9) => self.reset_layout(),
-                Some(10) => {
-                    self.prefs.terminal_visible = !self.prefs.terminal_visible;
-                    #[cfg(feature = "native-ops")]
-                    {
-                        self.terminal_panel.focused = false;
-                    }
-                }
-                Some(11) => self.prefs.list_details = !self.prefs.list_details,
-                Some(12) => self.resize_panels()?,
+                Some(10) => self.prefs.list_details = !self.prefs.list_details,
+                Some(11) => self.resize_panels()?,
                 _ => (),
             }
         }

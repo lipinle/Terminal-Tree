@@ -40,17 +40,11 @@ mod platform;
 #[cfg(feature = "native-ops")]
 mod preview_worker;
 #[cfg(feature = "native-ops")]
-mod pty_shell;
-#[cfg(feature = "native-ops")]
 mod recovery;
 #[cfg(feature = "native-ops")]
 mod settings;
 #[cfg(feature = "native-ops")]
-mod shell_text;
-#[cfg(feature = "native-ops")]
 mod sixel;
-#[cfg(feature = "native-ops")]
-mod terminal_panel;
 mod text_prompt;
 #[cfg(feature = "native-ops")]
 mod tools_ui;
@@ -606,19 +600,6 @@ fn browse_with_layout(
         w.observe(&model);
     }
     loop {
-        #[cfg(feature = "native-ops")]
-        if let Some(ui) = &mut dashboard {
-            if ui.tick_terminal()? {
-                match model.reload() {
-                    Ok(()) => {
-                        if let Some(w) = &mut workspace {
-                            w.observe_pane(&model);
-                        }
-                    }
-                    Err(error) => message = display_name(std::ffi::OsStr::new(&error.to_string())),
-                }
-            }
-        }
         let browse_frame = if let Some(ui) = &mut dashboard {
             #[cfg(feature = "native-ops")]
             let clipboard = workspace.as_ref().map_or(0, |w| w.clipboard_count());

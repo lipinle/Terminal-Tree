@@ -63,7 +63,10 @@ pub fn show_tool(
     if !enabled[choice] {
         return super::page(
             "Companion disabled",
-            &[format!("{} is disabled. Enable it in Add-ons.", tool.label())],
+            &[format!(
+                "{} is disabled. Enable it in Add-ons.",
+                tool.label()
+            )],
         );
     }
     if !tool.installed() {

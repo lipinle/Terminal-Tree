@@ -1,6 +1,4 @@
 //! Responsive application shell. All mutations still dispatch through Workspace.
-#[cfg(feature = "native-ops")]
-use std::io;
 use std::{path::PathBuf, time::SystemTime};
 use terminal_tree::{tree::TreeModel, Model};
 
@@ -84,8 +82,6 @@ pub struct State {
     tabs: Vec<Option<Tab>>,
     active_tab: usize,
     dragging: Option<Divider>,
-    #[cfg(feature = "native-ops")]
-    terminal_panel: super::terminal_panel::Panel,
     icons: super::file_icons::Style,
     prefs: super::app_settings::Preferences,
     #[cfg(feature = "native-ops")]
@@ -149,8 +145,6 @@ impl State {
             tabs: vec![None],
             active_tab: 0,
             dragging: None,
-            #[cfg(feature = "native-ops")]
-            terminal_panel: Default::default(),
             icons: super::file_icons::Style::from_environment(),
             prefs: Default::default(),
             #[cfg(feature = "native-ops")]
@@ -168,19 +162,9 @@ impl State {
 
     #[cfg(feature = "native-ops")]
     pub fn needs_poll(&self) -> bool {
-        self.terminal_panel.running()
-            || self.preview_worker.busy()
+        self.preview_worker.busy()
             || self.content_worker.busy()
             || (super::x11_overlay::requested() && self.graphics_placed)
-    }
-    #[cfg(feature = "native-ops")]
-    pub fn tick_terminal(&mut self) -> io::Result<bool> {
-        let finished = self.terminal_panel.tick()?;
-        if finished {
-            self.expanded_tree = None;
-            self.preview_key = None;
-        }
-        Ok(finished)
     }
 }
 

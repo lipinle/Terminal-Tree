@@ -158,7 +158,11 @@ pub fn eza_listing(path: &Path, icons: bool) -> io::Result<Vec<String>> {
         "--long",
         "--group-directories-first",
         "--color=never",
-        if icons { "--icons=always" } else { "--icons=never" },
+        if icons {
+            "--icons=always"
+        } else {
+            "--icons=never"
+        },
         "--",
     ]);
     arguments.push(path.as_os_str().to_owned());

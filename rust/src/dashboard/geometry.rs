@@ -58,8 +58,6 @@ pub(super) enum Divider {
     Sidebar,
     Preview,
     Dual,
-    #[cfg(feature = "native-ops")]
-    Terminal,
 }
 
 impl Divider {
@@ -68,8 +66,6 @@ impl Divider {
             Self::Sidebar => (12, 48),
             Self::Preview => (18, 45),
             Self::Dual => (25, 75),
-            #[cfg(feature = "native-ops")]
-            Self::Terminal => (20, 60),
         }
     }
 
@@ -78,8 +74,6 @@ impl Divider {
             Self::Sidebar => "Sidebar width (columns)",
             Self::Preview => "Preview width (%)",
             Self::Dual => "Left pane width (%)",
-            #[cfg(feature = "native-ops")]
-            Self::Terminal => "Terminal height (%)",
         }
     }
 
@@ -88,8 +82,6 @@ impl Divider {
             Self::Sidebar => &mut prefs.sidebar_width,
             Self::Preview => &mut prefs.preview_percent,
             Self::Dual => &mut prefs.dual_percent,
-            #[cfg(feature = "native-ops")]
-            Self::Terminal => &mut prefs.terminal_percent,
         }
     }
 
@@ -107,28 +99,6 @@ pub(super) fn dual_split(width: u16, ratio: u16) -> u16 {
 }
 
 impl State {
-    pub(super) fn panel_rows(&self, h: u16) -> u16 {
-        if cfg!(feature = "native-ops") && self.prefs.terminal_visible && h >= 16 {
-            percent(h, self.prefs.terminal_percent).clamp(5, h - 9)
-        } else {
-            0
-        }
-    }
-
-    // Single-pane layout keeps the status strip at the bottom, and the
-    // sidebar beside the shell. Dual pane retains its full-width console.
-    #[cfg(feature = "native-ops")]
-    pub(super) fn terminal_rect(&self, full_h: u16, l: Layout) -> (u16, u16, u16, u16) {
-        let rows = self.panel_rows(full_h);
-        let left = if self.dual { 0 } else { l.first() };
-        let top = if self.dual || rows == 0 {
-            full_h - rows
-        } else {
-            full_h - rows - 3
-        };
-        (left, top, l.width.saturating_sub(left), rows)
-    }
-
     pub(super) fn layout(&self, w: u16, h: u16) -> Layout {
         let mut layout = Layout::new(w, h, self.preview_enabled);
         if !self.prefs.sidebar {
@@ -142,16 +112,7 @@ impl State {
         layout
     }
 
-    pub(super) fn resize_drag(
-        &mut self,
-        divider: Divider,
-        x: u16,
-        width: u16,
-        y: u16,
-        height: u16,
-    ) {
-        #[cfg(not(feature = "native-ops"))]
-        let _ = (y, height);
+    pub(super) fn resize_drag(&mut self, divider: Divider, x: u16, width: u16) {
         let ratio = if width == 0 {
             50
         } else {
@@ -161,14 +122,6 @@ impl State {
             Divider::Sidebar => x,
             Divider::Preview => 100 - ratio,
             Divider::Dual => ratio,
-            #[cfg(feature = "native-ops")]
-            Divider::Terminal => {
-                if height == 0 {
-                    return;
-                }
-                let top = if self.dual { y } else { y.saturating_add(3) };
-                (u32::from(height.saturating_sub(top)) * 100 / u32::from(height)) as u16
-            }
         };
         divider.set(&mut self.prefs, value);
     }
@@ -178,10 +131,7 @@ impl State {
             Divider::Sidebar,
             Divider::Preview,
             Divider::Dual,
-            #[cfg(feature = "native-ops")]
-            Divider::Terminal,
         ];
-        // Keep portable and native menu contents consistent with available panels.
         loop {
             let labels: Vec<_> = dividers
                 .iter()
@@ -222,11 +172,11 @@ mod tests {
             divider.set(&mut state.prefs, u16::MAX);
             assert_eq!(*divider.value(&mut state.prefs), max);
         }
-        state.resize_drag(Divider::Sidebar, 0, 120, 0, 26);
+        state.resize_drag(Divider::Sidebar, 0, 120);
         assert_eq!(state.prefs.sidebar_width, 12);
-        state.resize_drag(Divider::Preview, 0, 120, 0, 26);
+        state.resize_drag(Divider::Preview, 0, 120);
         assert_eq!(state.prefs.preview_percent, 45);
-        state.resize_drag(Divider::Dual, 120, 120, 0, 26);
+        state.resize_drag(Divider::Dual, 120, 120);
         assert_eq!(state.prefs.dual_percent, 75);
     }
 }

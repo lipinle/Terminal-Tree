@@ -176,11 +176,10 @@ impl State {
                 self.graphics_placed = false;
             }
         }
-        let (w, full_h) = terminal::size()?;
-        let h = full_h - self.panel_rows(full_h);
+        let (w, h) = terminal::size()?;
         let l = self.layout(w, h);
         if searching || self.location.is_some() {
-            let row = if self.dual { h } else { full_h }.saturating_sub(1);
+            let row = h.saturating_sub(1);
             if matches!(&event, Event::Key(k)
                 if k.code == KeyCode::Up
                     && k.modifiers == KeyModifiers::NONE
@@ -250,8 +249,22 @@ impl State {
             }
         }
         #[cfg(feature = "native-ops")]
-        if self.handle_terminal_input(&event, model, w, full_h, l)? {
-            return Ok(None);
+        if let Event::Mouse(mouse) = &event {
+            if self.location.is_none()
+                && mouse.row == 0
+                && l.width >= 83
+                && (78..83).contains(&mouse.column)
+                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse.modifiers == KeyModifiers::NONE
+            {
+                self.expanded_tree = None;
+                self.side_focus = false;
+                crate::git_ui::show(&model.directory, self.prefs.companions[2])?;
+                model.reload()?;
+                self.pane_switched = true;
+                self.preview_key = None;
+                return Ok(None);
+            }
         }
         if self.handle_location_input(&event, model, l)? {
             return Ok(None);
@@ -460,12 +473,12 @@ impl State {
                     return Ok(None);
                 }
                 #[cfg(feature = "native-ops")]
-                if k.modifiers == KeyModifiers::ALT
-                    && matches!(k.code, KeyCode::Char('e' | 'z'))
-                {
+                if k.modifiers == KeyModifiers::ALT && matches!(k.code, KeyCode::Char('e' | 'z')) {
                     use terminal_tree::external_tools::Tool;
                     let selected = if let Some(tree) = &self.expanded_tree {
-                        tree.rows().get(tree.selected()).map(|r| r.entry.path.clone())
+                        tree.rows()
+                            .get(tree.selected())
+                            .map(|r| r.entry.path.clone())
                     } else {
                         model.entries.get(model.selected).map(|e| e.path.clone())
                     };
@@ -533,10 +546,10 @@ impl State {
             if let Some(divider) = self.dragging {
                 match mouse.kind {
                     MouseEventKind::Drag(MouseButton::Left) => {
-                        self.resize_drag(divider, mouse.column, l.width, mouse.row, full_h)
+                        self.resize_drag(divider, mouse.column, l.width)
                     }
                     MouseEventKind::Up(MouseButton::Left) => {
-                        self.resize_drag(divider, mouse.column, l.width, mouse.row, full_h);
+                        self.resize_drag(divider, mouse.column, l.width);
                         self.dragging = None;
                     }
                     _ => self.dragging = None,
@@ -688,7 +701,7 @@ impl State {
             return Ok(None);
         }
         match event {
-            Event::Mouse(mouse) => self.handle_mouse_input(mouse, model, full_h, l, writable),
+            Event::Mouse(mouse) => self.handle_mouse_input(mouse, model, l, writable),
             Event::Key(key) => self.handle_key_input(key, model, l, writable),
             other => Ok(Some(other)),
         }
@@ -790,270 +803,6 @@ impl State {
         true
     }
 
-    // Guided controls leave focus in the file manager. No raw shell key is
-    // repurposed as menu navigation while the shell has keyboard focus.
-    #[cfg(feature = "native-ops")]
-    fn terminal_controls(
-        &mut self,
-        model: &mut Model,
-        w: u16,
-        full_h: u16,
-        l: Layout,
-    ) -> io::Result<()> {
-        let labels = [
-            "Insert text (does not send Enter)".into(),
-            "Send Enter / run input".into(),
-            "Send Backspace".into(),
-            "Send Up (history / application)".into(),
-            "Send Down (history / application)".into(),
-            "Send Left".into(),
-            "Send Right".into(),
-            "Send Escape".into(),
-            "Send Ctrl+C (interrupt)".into(),
-            "Scroll output up".into(),
-            "Scroll output down".into(),
-            "Start or close interactive shell".into(),
-        ];
-        if full_h < 16 {
-            return Err(io::Error::other("terminal panel needs at least 16 rows"));
-        }
-        let Some(index) = crate::choose_menu("Terminal controls | Esc returns to files", &labels)?
-        else {
-            return Ok(());
-        };
-        self.prefs.terminal_visible = true;
-        match index {
-            0 => {
-                if let Some(text) = crate::text_prompt::prompt("Insert terminal text:")? {
-                    self.terminal_panel.insert_text(&text)?;
-                }
-            }
-            1..=8 => {
-                let code = [
-                    KeyCode::Enter,
-                    KeyCode::Backspace,
-                    KeyCode::Up,
-                    KeyCode::Down,
-                    KeyCode::Left,
-                    KeyCode::Right,
-                    KeyCode::Esc,
-                    KeyCode::Char('c'),
-                ][index - 1];
-                let mods = if index == 8 {
-                    KeyModifiers::CONTROL
-                } else {
-                    KeyModifiers::NONE
-                };
-                self.terminal_panel
-                    .input(KeyEvent::new(code, mods), &model.directory)?;
-            }
-            9 | 10 => self.terminal_panel.scroll(index == 9),
-            11 => {
-                let event = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT));
-                self.handle_terminal_input(&event, model, w, full_h, l)?;
-            }
-            _ => (),
-        }
-        self.terminal_panel.focused = false;
-        self.frame_cache.invalidate();
-        Ok(())
-    }
-
-    #[cfg(feature = "native-ops")]
-    fn handle_terminal_input(
-        &mut self,
-        event: &Event,
-        model: &mut Model,
-        w: u16,
-        full_h: u16,
-        l: Layout,
-    ) -> io::Result<bool> {
-        let (terminal_left, terminal_top, terminal_width, terminal_rows) =
-            self.terminal_rect(full_h, l);
-        if terminal_rows == 0 || terminal_width < 4 {
-            self.terminal_panel.focused = false;
-        }
-        if let Event::Mouse(mouse) = event {
-            if self.location.is_none()
-                && mouse.row == 0
-                && l.width >= 83
-                && (78..83).contains(&mouse.column)
-                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && mouse.modifiers == KeyModifiers::NONE
-            {
-                self.terminal_panel.focused = false;
-                self.expanded_tree = None;
-                self.side_focus = false;
-                crate::git_ui::show(&model.directory, self.prefs.companions[2])?;
-                model.reload()?;
-                self.pane_switched = true;
-                self.preview_key = None;
-                return Ok(true);
-            }
-            if matches!(self.dragging, Some(Divider::Terminal)) {
-                match mouse.kind {
-                    MouseEventKind::Drag(MouseButton::Left) => self.resize_drag(
-                        Divider::Terminal,
-                        mouse.column,
-                        l.width,
-                        mouse.row,
-                        full_h,
-                    ),
-                    MouseEventKind::Up(MouseButton::Left) => {
-                        self.resize_drag(
-                            Divider::Terminal,
-                            mouse.column,
-                            l.width,
-                            mouse.row,
-                            full_h,
-                        );
-                        self.dragging = None;
-                    }
-                    _ => self.dragging = None,
-                }
-                return Ok(true);
-            }
-            if self.location.is_none()
-                && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && mouse.modifiers == KeyModifiers::NONE
-            {
-                if mouse.row == 0 && l.width >= 75 && mouse.column >= 63 && mouse.column < 75 {
-                    self.prefs.terminal_visible = !self.prefs.terminal_visible;
-                    self.terminal_panel.focused = false;
-                    return Ok(true);
-                }
-                if terminal_rows > 0
-                    && mouse.row == terminal_top
-                    && terminal_width >= 60
-                    && (l.width - 17..l.width - 10).contains(&mouse.column)
-                {
-                    self.terminal_panel.focused = !self.terminal_panel.focused;
-                    self.side_focus = false;
-                    self.menu_focused = false;
-                    self.preview_focused = false;
-                    return Ok(true);
-                }
-                if terminal_rows > 0
-                    && mouse.row == terminal_top
-                    && terminal_width >= 48
-                    && mouse.column >= l.width - 9
-                    && mouse.column < l.width - 1
-                {
-                    self.dragging = Some(Divider::Terminal);
-                    return Ok(true);
-                }
-            }
-        }
-        if self.location.is_none() {
-            if let Event::Key(k) = event {
-                if k.modifiers == KeyModifiers::ALT
-                    && matches!(k.code, KeyCode::Char('s' | 'h' | 't'))
-                    && k.kind != KeyEventKind::Press
-                {
-                    return Ok(true);
-                }
-                if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::ALT {
-                    match k.code {
-                        KeyCode::Char('m') if !self.terminal_panel.focused => {
-                            self.terminal_controls(model, w, full_h, l)?;
-                            return Ok(true);
-                        }
-                        KeyCode::Char('s') => {
-                            if self.terminal_panel.interactive() {
-                                if crate::choose(
-                                    "Close interactive shell? Running jobs may be interrupted",
-                                    &["Cancel".into(), "Close shell".into()],
-                                )? == Some(1)
-                                {
-                                    self.terminal_panel.close_shell();
-                                    model.reload()?;
-                                    self.pane_switched = true;
-                                    self.preview_key = None;
-                                }
-                            } else {
-                                if full_h < 16 {
-                                    return Err(io::Error::other(
-                                        "terminal panel needs at least 16 rows",
-                                    ));
-                                }
-                                if crate::choose(
-                                    "Interactive shell uses OS permissions, outside file journal",
-                                    &["Cancel".into(), "Start Bash PTY".into()],
-                                )? == Some(1)
-                                {
-                                    self.prefs.terminal_visible = true;
-                                    let (_, _, width, rows) = self.terminal_rect(
-                                        full_h,
-                                        self.layout(w, full_h - self.panel_rows(full_h)),
-                                    );
-                                    self.terminal_panel.start_shell(
-                                        &model.directory,
-                                        crate::terminal_panel::content_width(width),
-                                        rows.saturating_sub(3),
-                                    )?;
-                                    self.side_focus = false;
-                                }
-                            }
-                            return Ok(true);
-                        }
-                        KeyCode::Char('h') => {
-                            self.prefs.terminal_visible = !self.prefs.terminal_visible;
-                            self.terminal_panel.focused = false;
-                            return Ok(true);
-                        }
-                        KeyCode::Char('t') => {
-                            self.prefs.terminal_visible = true;
-                            if self.panel_rows(full_h) == 0 {
-                                return Err(io::Error::other(
-                                    "terminal panel needs at least 16 rows",
-                                ));
-                            }
-                            self.terminal_panel.focused = !self.terminal_panel.focused;
-                            self.side_focus = false;
-                            return Ok(true);
-                        }
-                        _ => (),
-                    }
-                }
-                if self.terminal_panel.focused {
-                    self.terminal_panel.input(*k, &model.directory)?;
-                    return Ok(true);
-                }
-            }
-            if let Event::Mouse(mouse) = event {
-                if terminal_rows > 0
-                    && mouse.column >= terminal_left
-                    && mouse.column < terminal_left + terminal_width
-                    && mouse.row >= terminal_top
-                    && mouse.row < terminal_top + terminal_rows
-                {
-                    match mouse.kind {
-                        MouseEventKind::Down(MouseButton::Left)
-                            if mouse.row == terminal_top
-                                && mouse.column > terminal_left
-                                && mouse.column - terminal_left < 7 =>
-                        {
-                            self.prefs.terminal_visible = false;
-                            self.terminal_panel.focused = false;
-                        }
-                        MouseEventKind::Down(MouseButton::Left) => {
-                            self.terminal_panel.focused = true;
-                            self.side_focus = false;
-                        }
-                        MouseEventKind::ScrollUp => self.terminal_panel.scroll(true),
-                        MouseEventKind::ScrollDown => self.terminal_panel.scroll(false),
-                        _ => (),
-                    }
-                    return Ok(true);
-                }
-                if self.terminal_panel.focused && matches!(mouse.kind, MouseEventKind::Down(_)) {
-                    self.terminal_panel.focused = false;
-                }
-            }
-        }
-        Ok(false)
-    }
-
     fn edit_text_keys(&mut self, model: &mut Model, searching: bool) -> io::Result<()> {
         if searching {
             let original = crate::line_edit::LineEdit::new(model.query.clone());
@@ -1142,7 +891,6 @@ impl State {
         &mut self,
         mouse: MouseEvent,
         model: &mut Model,
-        full_h: u16,
         l: Layout,
         writable: bool,
     ) -> io::Result<Option<Event>> {
@@ -1237,7 +985,7 @@ impl State {
             && mouse.column < l.sidebar
             && mouse.row >= 4
             && h >= 8
-            && mouse.row < full_h - 3
+            && mouse.row < h - 3
         {
             self.side_focus = true;
             match mouse.kind {
@@ -1571,7 +1319,6 @@ mod tests {
         assert!(state.dragging.is_none());
         assert!(state.prefs.sidebar);
         assert!(!state.preview_enabled);
-        assert!(!state.prefs.terminal_visible);
     }
 
     #[test]
