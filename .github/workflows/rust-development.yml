@@ -89,6 +89,7 @@ jobs:
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
           python3 tests/benchmark/app.py rust/target/debug/terminal-tree
+          PYTHONPATH=tests/benchmark python3 -c 'import panes_navigation; panes_navigation.bookmarks("rust/target/debug/terminal-tree")'
           cargo test --locked --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree pty_shell::tests::nano_fullscreen_smoke -- --ignored
       - name: Build and test optional visual preview
         run: |

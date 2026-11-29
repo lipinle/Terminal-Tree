@@ -306,11 +306,7 @@ fn bookmark_menu(marks: &mut Bookmarks) -> io::Result<BookmarkChoice> {
                     ResetColor
                 )?;
             }
-            queue!(
-                out,
-                MoveTo(0, height - 1),
-                Print(clip(FOOTER, limit))
-            )?;
+            queue!(out, MoveTo(0, height - 1), Print(clip(FOOTER, limit)))?;
         }
         out.flush()?;
         drop(out);

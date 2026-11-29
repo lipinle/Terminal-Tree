@@ -155,7 +155,7 @@ def bookmarks(binary):
             step(b"B", b"Bookmarks - session only")
             step(b"\x1b[<0;9;24M", b"saved-leaf")
             step(b"B", b"Bookmarks - session only")
-            step(b"\x1b[<0;44;24M", b"Terminal Tree [panes / read-only]")
+            step(b"\x1b[<0;46;24M", b"Terminal Tree [panes / read-only]")
             step(b"B", b"no bookmarks; press b to save")
             step(b"b", b"Bookmark saved | 1 locations")
             step(b"B", b"Bookmarks - session only")

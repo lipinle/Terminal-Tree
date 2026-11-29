@@ -95,10 +95,7 @@ pub fn show(path: &Path) -> io::Result<()> {
             out,
             ResetColor,
             MoveTo(0, h - 1),
-            Print(super::clip(
-                FOOTER,
-                usize::from(w - 1)
-            ))
+            Print(super::clip(FOOTER, usize::from(w - 1)))
         )?;
         let mut stdout = io::stdout().lock();
         stdout.write_all(&out)?;
