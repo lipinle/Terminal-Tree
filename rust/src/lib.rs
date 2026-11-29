@@ -37,7 +37,7 @@ pub fn read_icon_pack(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
     session.verify()?;
     Ok(bytes)
 }
-#[cfg(all(feature = "native-ops", target_os = "linux"))]
+#[cfg(all(feature = "native-ops", feature = "paranoid-preview", target_os = "linux"))]
 pub mod recovery_advice;
 #[cfg(all(feature = "native-ops", target_os = "linux"))]
 pub mod rename_plan;

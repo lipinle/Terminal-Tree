@@ -534,7 +534,38 @@ def advanced_write_parity(binary):
     print("TT_ADVANCED_WRITE_PARITY 12 archive/bulk-rename approval/cancel checks passed")
 
 
+def startup_pending_notice(binary):
+    """Both editions warn without replaying or modifying pending evidence."""
+    with tempfile.TemporaryDirectory(prefix="tt-startup-pending-") as tmp:
+        root = Path(tmp)
+        work, journal = root / "work", root / "journal"
+        work.mkdir(mode=0o700)
+        journal.mkdir(mode=0o700)
+        data = work / ".data"
+        data.mkdir(mode=0o700)
+        source = work / "source"
+        source.write_bytes(b"preserved")
+        record = journal / "fixture.pending.json"
+        original = json.dumps({"id": "fixture", "operation": "retained-move",
+                               "source": str(source), "destination": str(work / "target"),
+                               "stage": str(work / ".terminal-tree-copy-fixture/original")}).encode()
+        record.write_bytes(original)
+        record.chmod(0o600)
+        edition = subprocess.check_output([binary, "--edition"]).strip()
+        steps = [(b"\x1b", b"Clipboard: 0 files")]
+        if edition == b"standard":
+            steps.append((b"O", b"Retained recovery copy requires Paranoid Edition"))
+        session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                root, b"Recovery - pending journal", steps)
+        assert record.read_bytes() == original
+        assert source.read_bytes() == b"preserved"
+        assert set(work.iterdir()) == {data, source}
+        assert set(journal.iterdir()) == {record}
+    print("TT_PENDING_STARTUP read-only warning and edition guard passed")
+
+
 def main(binary):
+    startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
     rename_and_keep_both_parity(binary)

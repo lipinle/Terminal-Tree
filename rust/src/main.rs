@@ -487,6 +487,7 @@ fn actions_menu(w: &mut workspace::Workspace, model: &mut Model) -> io::Result<O
         ('M', "Move one file across devices (retain original)"),
         ('N', "Bulk rename marked items"),
         ('V', "Paste one item (keep both)"),
+        #[cfg(feature = "paranoid-preview")]
         ('O', "Recover verified retained copy to new path"),
     ];
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.to_string()).collect();
@@ -549,6 +550,10 @@ fn browse_with_layout(
         }
     }
     let _terminal = Terminal::enter()?;
+    #[cfg(feature = "native-ops")]
+    if let Some(w) = &workspace {
+        w.warn_pending_at_startup()?;
+    }
     let mut message = String::from(if personal {
         "Personal preview: approved roots; same-filesystem home Trash only."
     } else if writable {

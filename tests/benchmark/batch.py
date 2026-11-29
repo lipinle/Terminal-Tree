@@ -82,7 +82,7 @@ def main(binary):
             go(dest)
             (dest/"a").write_bytes(b"occupied")
             send(b"\x1b[17~"); wait(b"Actions - writes require review")
-            send(b"\x1b[F\x1b[A"); send(b"\r"); confirm(b"Copy item",b"Transfer completed")
+            send(b"\x1b[H" + b"\x1b[B" * 15); send(b"\r"); confirm(b"Copy item",b"Transfer completed")
             assert (dest/"a").read_bytes()==b"occupied"
             assert (dest/"a (1)").read_bytes()==b"a"
             assert (source/"a").read_bytes()==b"a"
@@ -90,7 +90,7 @@ def main(binary):
             go(source)
             send(b"a"); wait(b"2 marked")
             send(b"\x1b[17~"); wait(b"Actions - writes require review")
-            send(b"\x1b[F\x1b[A"); wait(b"Paste one item (keep both)")
+            send(b"\x1b[H" + b"\x1b[B" * 15); wait(b"Paste one item (keep both)")
             send(b"\x1b[A"); send(b"\r"); wait(b"Replace text:")
             send(b"a\r"); wait(b"With text (empty removes):")
             send(b"new\r"); wait(b"Unchanged")
@@ -104,7 +104,7 @@ def main(binary):
             send(b"/old-\r"); wait(b"old-a")
             send(b"a"); wait(b"2 marked")
             send(b"\x1b[17~"); wait(b"Actions - writes require review")
-            send(b"\x1b[F\x1b[A"); wait(b"Paste one item (keep both)")
+            send(b"\x1b[H" + b"\x1b[B" * 15); wait(b"Paste one item (keep both)")
             send(b"\x1b[A"); send(b"\r"); wait(b"Replace text:")
             send(b"old-\r"); wait(b"With text (empty removes):")
             send(b"new-\r"); confirm(b"Rename 2 items",b"Rename: 2/2 complete")

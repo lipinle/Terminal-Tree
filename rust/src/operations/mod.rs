@@ -17,12 +17,14 @@ mod archive_extract;
 mod cross_device;
 mod manifest;
 mod policy;
+#[cfg(feature = "paranoid-preview")]
 mod retained_recovery;
 mod trash;
 pub use cross_device::FileTransferObservation;
 use manifest::{
     copy_tree, fd_path, manifest, manifest_with, snapshot, Identity, Manifest, Snapshot,
 };
+#[cfg(feature = "paranoid-preview")]
 pub use retained_recovery::RetainedRecovery;
 pub use trash::{PurgeOutcome, PurgeReview, RestoreOutcome, RestoreReview, Trash};
 

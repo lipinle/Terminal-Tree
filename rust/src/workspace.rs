@@ -106,7 +106,11 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         )?;
         out.flush()?;
         drop(out);
-        let k = match event::read()? {
+        let input = event::read()?;
+        if terminal::size()? != (w, h) || matches!(input, Event::Resize(_, _)) {
+            continue;
+        }
+        let k = match input {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
             Event::Mouse(mouse) => {
                 if terminal::size()? != (w, h) {
@@ -250,6 +254,13 @@ impl Workspace {
     }
     pub fn is_personal(&self) -> bool {
         self.engine.is_personal()
+    }
+    pub fn warn_pending_at_startup(&self) -> io::Result<()> {
+        let (records, truncated) = self.engine.recovery_report()?;
+        if !records.is_empty() || truncated {
+            super::recovery::show(&records, truncated)?;
+        }
+        Ok(())
     }
     pub fn marked(&self, p: &Path) -> bool {
         self.marks.contains_key(p)
@@ -829,6 +840,9 @@ impl Workspace {
                 self.settings.save(model)?;
                 return Ok("Rust view settings saved".into());
             }
+            #[cfg(not(feature = "paranoid-preview"))]
+            'O' => return Err(error("Retained recovery copy requires Paranoid Edition")),
+            #[cfg(feature = "paranoid-preview")]
             'O' => {
                 if !self.marks.is_empty() {
                     return Err(error("clear marks; select the existing published copy"));

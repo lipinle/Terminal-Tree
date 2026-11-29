@@ -57,7 +57,6 @@ impl State {
                 ("Retained cross-device move (M)", KeyCode::Char('M'), plain),
                 ("Bulk rename (N)", KeyCode::Char('N'), plain),
                 ("Paste one item, keep both (V)", KeyCode::Char('V'), plain),
-                ("Recover retained copy (O)", KeyCode::Char('O'), plain),
             ],
             1 => vec![(
                 "Select a scoped workspace to enable file operations",
@@ -160,6 +159,9 @@ impl State {
                 ),
             );
         }
+        if cfg!(feature = "paranoid-preview") && category == 1 && writable {
+            commands.push(("Recover retained copy (O)", KeyCode::Char('O'), plain));
+        }
         if category == 4 && writable {
             commands.push(("File actions (F6)", KeyCode::F(6), plain));
             commands.push(("Recovery", KeyCode::Char('j'), plain));
@@ -234,10 +236,13 @@ mod tests {
                 KeyCode::Char('M'),
                 KeyCode::Char('N'),
                 KeyCode::Char('V'),
-                KeyCode::Char('O'),
             ] {
                 assert_eq!(bindings.contains(&(key, KeyModifiers::NONE)), writable);
             }
+            assert_eq!(
+                bindings.contains(&(KeyCode::Char('O'), KeyModifiers::NONE)),
+                writable && cfg!(feature = "paranoid-preview")
+            );
             assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
         }
     }

@@ -191,7 +191,12 @@ pub fn edit(original: &LineEdit, label: &str, limit: usize) -> io::Result<Option
         }
         out.flush()?;
         drop(out);
-        let event = match event::read()? {
+        let input_event = event::read()?;
+        // Reject clicks and synthesized arrow activation from stale geometry.
+        if terminal::size()? != (w, h) || matches!(input_event, Event::Resize(_, _)) {
+            continue;
+        }
+        let event = match input_event {
             Event::Key(k)
                 if usable
                     && k.modifiers == KeyModifiers::NONE

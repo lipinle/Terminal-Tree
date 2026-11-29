@@ -7,22 +7,31 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
+use unicode_width::UnicodeWidthStr;
+
+const BUTTONS: &str = "[Cancel] [Clear] [Keys] [OK]";
+
+fn prompt_fits(label: &str, width: usize, height: u16) -> bool {
+    height >= 3 && width >= label.width().max(BUTTONS.len())
+}
 
 pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
-    const BUTTONS: &str = "[Cancel] [Clear] [Keys] [OK]";
     let mut input = crate::line_edit::LineEdit::default();
     let mut standalone = false;
     loop {
         let (w, h) = terminal::size()?;
         let width = usize::from(w.saturating_sub(1));
-        let stacked = h >= 3 && width < label.len() + BUTTONS.len() + 10;
+        if !prompt_fits(label, width, h) {
+            return Err(io::Error::other("terminal too small for text prompt"));
+        }
+        let stacked = width < label.width() + BUTTONS.len() + 10;
         let buttons = (width >= BUTTONS.len()).then(|| width - BUTTONS.len());
         let field_width = if stacked {
             width
         } else {
             buttons.map_or(width, |start| start.saturating_sub(1))
         };
-        let prefix = if stacked { 0 } else { label.len() + 1 };
+        let prefix = if stacked { 0 } else { label.width() + 1 };
         let available = field_width.saturating_sub(prefix);
         let field_row = h.saturating_sub(if stacked { 2 } else { 1 });
         let mut out = io::stdout().lock();
@@ -67,7 +76,13 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
         }
         out.flush()?;
         drop(out);
-        let k = match event::read()? {
+        let event = event::read()?;
+        // Never submit text against a frame that has changed size.
+        if terminal::size()? != (w, h) || matches!(event, Event::Resize(_, _)) {
+            standalone = true;
+            continue;
+        }
+        let k = match event {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
             Event::Mouse(mouse)
                 if h > 0
@@ -131,5 +146,26 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             }
             _ => input.edit(k, 4096),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompt_requires_visible_label_field_and_buttons() {
+        let label = "Type DELETE:";
+        assert!(prompt_fits(label, BUTTONS.len(), 3));
+        assert!(!prompt_fits(label, BUTTONS.len() - 1, 3));
+        assert!(!prompt_fits(label, 120, 2));
+        let long = "Original absolute path from inspected journal:";
+        assert!(!prompt_fits(long, long.width() - 1, 26));
+        assert!(prompt_fits(long, long.width(), 26));
+        assert!(prompt_fits(
+            "ก".repeat(BUTTONS.len()).as_str(),
+            BUTTONS.len(),
+            3
+        ));
     }
 }

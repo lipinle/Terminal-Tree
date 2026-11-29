@@ -114,11 +114,12 @@ const TOPICS: &[Topic] = &[
         requires_workspace: true,
         rows: &[
             ("j", "Open the read-only pending journal. Inspect source, destination and staging/metadata; pending does not mean failed."),
+            #[cfg(feature = "paranoid-preview")]
             ("O", "Select the existing published copy, enter the original absolute path and retained-move transaction ID from inspected evidence, then a new filename. Review and type recover. Requires matching current manifests; preserves both copies and original journal."),
             ("Review paths", "Up / Down scroll one line; PgUp / PgDn scroll a page. Enter advances to the end, then opens the confirmation prompt."),
             ("Confirmation", "Type yes (or round-time for opt-in timestamp rounding, DELETE for permanent deletion). Enter submits, Backspace edits, Esc / Ctrl+C cancels. Anything other than the required word declines the operation."),
             ("During worker", "Esc / Ctrl+C requests cancellation. It may wait for a safe checkpoint. Once commit begins, the current item must finish safely."),
-            ("After interruption", "Inspect j and the actual paths before retrying. Staging and pending records can remain. Recovery does not replay, delete or roll back automatically."),
+            ("After interruption", "On opening a writable workspace, pending journal entries are displayed. Inspect j and actual paths before retrying. No automatic replay, deletion or rollback."),
             ("Undo limits", "Undo is session-local and only for eligible moves/renames, not permanent deletion."),
             ("Write scope", "Writes require an explicit workspace or personal mode and approval by the safety policy. Root, protected paths and unapproved mounts are refused."),
             ("Backups", "A journal is not a backup. Keep independent copies of important files; never run as root."),

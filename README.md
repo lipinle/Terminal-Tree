@@ -182,7 +182,9 @@ mkdir -m 700 "$demo/work" "$demo/journal" "$demo/work/data"
   --app-workspace "$demo/work" "$demo/journal" "$demo/work/data"
 ~~~
 
-Review the displayed paths before confirming an operation. The journal is not a backup. Bash and Git commands use ordinary OS permissions outside the file-operation journal. Start with disposable files and keep independent backups.
+Review the displayed paths before confirming an operation. Opening a writable workspace checks its private journal and displays pending entries, including source, destination and staging paths. Pending does not prove failure or that an original remains at its initial path. No automatic recovery or cleanup is performed.
+
+Standard retains verified, synced, no-replace transfers and original retention for supported cross-device moves. Advanced journal classification and explicit retained recovery copy are compiled only with `native-ops,paranoid-preview`; the journal format remains shared. The Paranoid preview is not a separate certified release. The journal is not a backup. Bash and Git commands use ordinary OS permissions outside the file-operation journal. Start with disposable files and keep independent backups.
 
 <a id="shortcuts"></a>
 
