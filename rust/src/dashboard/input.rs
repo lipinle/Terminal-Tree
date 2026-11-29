@@ -169,11 +169,12 @@ impl State {
                 && self.location.is_none()
                 && self.expanded_tree.is_none())
         {
+            // Keep incremental redraws while typing, but repaint when the
+            // filter is accepted or cancelled to restore the normal dashboard.
             let pure_filter_edit = searching
                 && matches!(&event, Event::Key(k)
                     if (k.modifiers == KeyModifiers::NONE || k.modifiers == KeyModifiers::SHIFT)
-                        && matches!(k.code, KeyCode::Char(_) | KeyCode::Backspace
-                            | KeyCode::Enter | KeyCode::Esc));
+                        && matches!(k.code, KeyCode::Char(_) | KeyCode::Backspace));
             if !pure_filter_edit {
                 self.frame_cache.invalidate();
             }
