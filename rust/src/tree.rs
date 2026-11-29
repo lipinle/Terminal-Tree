@@ -34,6 +34,16 @@ impl TreeRow {
     /// retains the final connector, leaving space for the entry name.
     pub fn branch_prefix(&self, columns: usize) -> String {
         let ancestors = self.depth - 1;
+        if columns < 4 {
+            return branch_end(
+                &self.entry,
+                self.branch_mask & (1 << ancestors) == 0,
+                self.expanded,
+            )
+            .chars()
+            .take(columns)
+            .collect();
+        }
         let keep = (columns.saturating_sub(4) / 4).min(ancestors);
         let keep = if keep < ancestors {
             (columns.saturating_sub(6) / 4).min(ancestors)

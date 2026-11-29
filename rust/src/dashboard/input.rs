@@ -381,7 +381,7 @@ impl State {
                 match toolbar_hit(l.width, mouse.column) {
                     Some(0) => self.start_location(model),
                     Some(1) => {
-                        self.expanded_tree = None;
+                        self.leave_expanded(model);
                         self.side_focus = false;
                         return Ok(Some(Event::Key(KeyEvent::new(
                             KeyCode::Char('/'),
@@ -445,7 +445,7 @@ impl State {
                     return self.input(selected, model, false, writable);
                 }
                 if k.code == KeyCode::Char(',') && k.modifiers == KeyModifiers::CONTROL {
-                    self.expanded_tree = None;
+                    self.leave_expanded(model);
                     self.settings_center(model)?;
                     return Ok(None);
                 }

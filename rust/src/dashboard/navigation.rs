@@ -98,11 +98,13 @@ impl State {
 
     // Return to the ordinary directory model on the selected root branch,
     // never leave an invisible descendant as a write target.
-    fn leave_expanded(&mut self, model: &mut Model) {
+    pub(super) fn leave_expanded(&mut self, model: &mut Model) {
         if let Some(tree) = self.expanded_tree.take() {
-            if let Some(root) = tree.rows().get(..=tree.selected()).and_then(|rows| {
-                rows.iter().rfind(|row| row.depth == 1)
-            }) {
+            let root = tree
+                .rows()
+                .get(..=tree.selected())
+                .and_then(|rows| rows.iter().rfind(|row| row.depth == 1));
+            if let Some(root) = root {
                 if let Some(index) = model.entries.iter().position(|e| e.path == root.entry.path) {
                     model.selected = index;
                 }
@@ -180,12 +182,15 @@ impl State {
                             if index < end {
                                 tree.select(index);
                                 let row = &tree.rows()[index];
-                                let prefix = row.branch_prefix(super::file_rows::branch_budget(cells.width));
+                                let prefix = row
+                                    .branch_prefix(super::file_rows::branch_budget(cells.width));
                                 let end = prefix.chars().count() as u16;
                                 let start = end.saturating_sub(4);
                                 let column = mouse.column - l.first();
-                                if row.entry.directory && !row.entry.symlink
-                                    && end <= cells.width && (start..end).contains(&column)
+                                if row.entry.directory
+                                    && !row.entry.symlink
+                                    && end <= cells.width
+                                    && (start..end).contains(&column)
                                 {
                                     self.last_file_click = None;
                                     if tree.rows()[index].expanded {
@@ -214,9 +219,11 @@ impl State {
             }
             _ => (),
         }
-        if self.expanded_tree.as_ref().is_some_and(|tree| {
-            !tree.rows().iter().any(|row| row.expanded)
-        }) {
+        if self
+            .expanded_tree
+            .as_ref()
+            .is_some_and(|tree| !tree.rows().iter().any(|row| row.expanded))
+        {
             self.leave_expanded(model);
         }
         Ok(true)

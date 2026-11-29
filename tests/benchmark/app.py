@@ -990,6 +990,7 @@ def tree_hierarchy_layout(binary):
         (root / "z").mkdir()
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"\x1b[C", "│   ├─▸".encode()),
+            (b"\x0b", b"press Esc before opening the command palette"),
             (b"\x1b[<0;27;6M", "│   │   └──".encode()),
             (b"\x1b[C", b"leaf.txt"),
             (b"\x1b[D", b"child"),
