@@ -4,9 +4,10 @@
 
 **A desktop-inspired file manager, right inside your terminal.**
 
-Browse files, organize folders, inspect documents and work with Git — without leaving your shell.
+Browse a real directory tree, switch between desktop-style file views, inspect documents and manage files within explicitly approved workspaces — without leaving your terminal.
 
 [![Stable](https://img.shields.io/badge/Stable-3.0.0-238636?style=flat-square)](https://github.com/lipinle/Terminal-Tree/releases/tag/v3.0.0)
+[![Preview](https://img.shields.io/badge/Preview-3.1.0--alpha.1-64748b?style=flat-square)](#ux-preview-linux-build-from-source)
 [![Rust](https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Linux](https://img.shields.io/badge/Linux-native-FCC624?style=flat-square&logo=linux&logoColor=black)](#system-requirements)
 [![License](https://img.shields.io/badge/License-MIT-2563eb?style=flat-square)](LICENSE)
@@ -17,9 +18,19 @@ Browse files, organize folders, inspect documents and work with Git — without 
 
 > **Choose your version:** [Standard 3.0.0](https://github.com/lipinle/Terminal-Tree/releases/tag/v3.0.0) is the stable Rust release. This development branch contains the experimental 3.1.0-alpha.1 UX preview described below. New UI features and graphics add-ons are not part of the stable release archive.
 
-The Rust edition is the actively developed product; legacy Python editions are historical and no longer maintained as the active edition. Existing Python installations are not modified by the Rust installer.
+The Rust edition is the actively maintained implementation. Legacy Python installations are not modified by the preview installer.
 
-[UX preview builds and application screenshot artifacts](https://github.com/lipinle/Terminal-Tree/actions/workflows/rust-development.yml) (sign in to GitHub to download available artifacts).
+| Edition | Status | Intended use |
+| :--- | :--- | :--- |
+| Standard 3.0.0 | Published stable release | Existing stable installations |
+| Standard 3.1.0-alpha.1 | Development preview | Testing the new file manager UI and integrations |
+| Paranoid 3.1.0-alpha.1 | Development preview, source/CI build | Advanced journal analysis and explicit recovery tools |
+
+**Candidate validation:** the latest completed source-test snapshot, [`111026f`](https://github.com/lipinle/Terminal-Tree/commit/111026f859f4423ee035c5805c71ec6cb6a6d179), passed 26 of 28 jobs, including all 13 virtual power-cut scenarios. Development and Ubuntu 22.04 runtime checks failed in the Visual Preview UI test after the Add-ons menu changed. This is not a security certification or stable-release approval. Native Mint visual acceptance, COSMIC testing and independent security review remain open.
+
+[GitHub Actions](https://github.com/lipinle/Terminal-Tree/actions) · [Preview build artifacts](https://github.com/lipinle/Terminal-Tree/actions/workflows/rust.yml) · [Release acceptance](tests/P0-ACCEPTANCE.md)
+
+CI artifacts are experimental builds, not published stable installers. Sign in to GitHub to download available artifacts and check the exact commit and its test results.
 
 <a id="features"></a>
 
@@ -31,11 +42,11 @@ The Rust edition is the actively developed product; legacy Python editions are h
 | Clickable sidebar and bookmarks | Scoped copy, move and rename | File-type icons and colors |
 | Tabs and clickable breadcrumbs | File and folder creation | Resizable panels and layout zoom |
 | Text, Markdown, image and PDF preview | Git manager and archive inspection | Custom navigation shortcuts |
-| Search and command palette | External companion tools | Custom icon mappings |
+| Folder filter and command palette | Read-only archive inspection | Native icons, font profiles and custom mappings |
 
 Session and application preferences can be saved through Settings.
 
-Image/PDF previews require optional helpers. **Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, COSMIC Terminal and Konsole are primary development targets.** Equal priority does not imply identical graphics or tab capabilities; GNOME Terminal remains a compatibility target. Terminal Tree is a file manager, not a terminal emulator. Use the Terminal button, Tools / Open terminal tab, or Ctrl+Y to request a separate tab in the current directory. Kitty requires an already permitted local remote-control socket; Terminal Tree never enables remote control or opens a TCP connection. Ghostty's Linux tab command requires 1.4 or newer; older versions can use their own native new-tab shortcut. WezTerm uses its existing local Unix socket and current pane ID, explicitly selecting the local domain. Ptyxis and Konsole use their documented tab options. Alacritty uses local IPC to create a window; COSMIC Terminal uses the documented working-directory option to open a separate window. Set TT_TERMINAL=ptyxis or TT_TERMINAL=cosmic-term when automatic identification is ambiguous (other accepted values: auto, kitty, ghostty, wezterm, alacritty, konsole, gnome-terminal). GNOME Terminal keeps its existing tab route. The emulator selects the target window. Native shortcut Ctrl+Shift+T remains available with the default emulator bindings.
+Image/PDF previews require optional helpers. Terminal Tree is a file manager, not a terminal emulator. It uses native rendering for navigation, file icons and colors, and delegates new terminal tabs or windows to the user's emulator. See [terminal compatibility](#terminal-compatibility) for the supported routes.
 
 <a id="system-requirements"></a>
 
@@ -43,13 +54,13 @@ Image/PDF previews require optional helpers. **Kitty, Ghostty, WezTerm, Alacritt
 
 | Operating system | Availability |
 | :--- | :--- |
-| Linux (Ubuntu 22.04 / 24.04) | Native file operations; stable source builds tested |
+| Linux (Ubuntu 22.04 / 24.04) | Native file operations; candidate CI covers both, with the current 22.04 Visual Preview UI test outstanding |
 | Linux Mint / Debian-based distributions | Build from source; compatibility depends on system libraries |
 | Other Linux distributions | Source build; not individually certified |
-| Windows | Reduced read-only source build; stable Windows CI tested; no downloadable executable |
+| Windows | Reduced read-only source build; candidate Windows CI passed on the recorded snapshot; no published binary |
 | macOS | Not runtime-validated; no supported release package yet |
 
-The stable prebuilt archive is Linux x86-64 and targets Ubuntu 24.04-compatible system libraries. The source build requires Rust, a C toolchain and GNU/Linux utilities. The optional visual helper requires Rust 1.92 or newer. The development preview has CI coverage; the exact release candidate must pass the release acceptance matrix before publication.
+The stable prebuilt archive is Linux x86-64 and targets Ubuntu 24.04-compatible system libraries. For the development preview, use a current stable Rust toolchain, a C toolchain and GNU/Linux utilities. The optional visual helper requires Rust 1.92 or newer. The development preview has CI coverage; the exact release candidate must pass the release acceptance matrix before publication.
 
 <a id="terminal-compatibility"></a>
 
@@ -66,12 +77,29 @@ Terminal Tree shares the same file manager UI across terminals. Graphics quality
 | Ptyxis (primary) | Unicode | Unicode or explicit Sixel on a compatible VTE build² |
 | foot / mlterm | Unicode | Sixel² |
 | xterm | Unicode | Sixel² |
-| Alacritty / XFCE Terminal | Unicode | Unicode |
+| XFCE Terminal | Unicode | Unicode |
 | tmux / screen / other terminals | Unicode | Unicode |
 
 ¹ Experimental X11 helper; use a dedicated single-tab GNOME Terminal on X11. If placement fails, the program uses Unicode.
 
 ² Requires a compatible terminal version and protocol. Kitty, Ghostty and WezTerm are automatically recognized; foot and mlterm use Sixel in expanded previews. Other terminals may require manual selection. Individual terminal integrations still need real-world validation.
+
+### External terminal integration
+
+Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, COSMIC Terminal and Konsole are primary development targets; GNOME Terminal is a compatibility target.
+
+| Terminal | Ctrl+Y / Terminal button |
+| :--- | :--- |
+| Kitty | Tab via an already permitted local remote-control socket |
+| Ghostty | Tab via its Linux tab command (1.4+) |
+| WezTerm | Tab via the inherited local Unix socket and current pane ID |
+| Ptyxis / Konsole / GNOME Terminal | Tab using emulator-specific commands |
+| Alacritty | Window via local IPC |
+| COSMIC Terminal | Separate window using the working-directory option; native desktop acceptance pending |
+
+The terminal decides where to place its tab or window. Terminal Tree does not enable remote control, open a TCP connection or dispatch terminal commands through SSH, tmux or screen. If detection is ambiguous, set `TT_TERMINAL` to `kitty`, `ghostty`, `wezterm`, `alacritty`, `ptyxis`, `cosmic-term`, `konsole` or `gnome-terminal`; `auto` is the default. Use your emulator's own shortcut if its version does not support the requested route.
+
+Desktop CI has exercised real navigation, resize and exit on six primary terminals, and working-directory tab creation on Kitty and WezTerm. This does not certify all external-tab routes or pixel rendering.
 
 If graphics do not work, start with `TT_GRAPHICS=unicode`. For compatible terminals, `TT_GRAPHICS=kitty` (also `TT_GRAPHICS=ghostty`, `TT_GRAPHICS=wezterm` or `TT_GRAPHICS=konsole`) or `TT_GRAPHICS=sixel` selects the protocol explicitly. Native graphics are optional; browsing does not depend on them.
 
@@ -85,16 +113,16 @@ If graphics do not work, start with `TT_GRAPHICS=unicode`. For compatible termin
 2. In the download directory, verify and extract:
 
 ~~~bash
-sha256sum -c SHA256SUMS
-mkdir "$HOME/terminal-tree-3.0.0"
-tar -xzf terminal-tree-3.0.0-linux-x86_64.tar.gz \
-  -C "$HOME/terminal-tree-3.0.0"
+sha256sum -c SHA256SUMS && \
+  mkdir "$HOME/terminal-tree-3.0.0" && \
+  tar -xzf terminal-tree-3.0.0-linux-x86_64.tar.gz \
+    -C "$HOME/terminal-tree-3.0.0"
 ~~~
 
 3. Open the extracted directory and run the included executable:
 
 ~~~bash
-./terminal-tree --version
+cd "$HOME/terminal-tree-3.0.0" && ./terminal-tree --version
 ./terminal-tree --browse "$HOME"
 ~~~
 
@@ -118,7 +146,7 @@ Open the application:
 "$HOME/terminal-tree-preview/terminal-tree" --app "$HOME"
 ~~~
 
-The installer uses a new directory and does not replace existing Terminal Tree installations or change your shell configuration. Run the installer as your normal user. This checkout is a release candidate, not a published 3.1.0 stable release.
+The installer builds the native Standard preview with the locked dependencies, verifies the installed binary and integration script, and refuses to overwrite an existing directory. Run it as a normal user, not with sudo. It does not change your shell configuration or replace existing installations.
 
 For optional Bash navigation commands, run:
 
@@ -155,7 +183,7 @@ bash rust/install-preview.sh --update \
 
 The update installs alongside the old version. Try the new executable before removing the previous installation. Use a fresh destination name each time. Rebuild any optional helpers from the same checkout if you use them.
 
-The 3.0.0 release archive is not a manifest-managed preview: do not pass it to `--update` or the preview uninstaller. To try this candidate alongside 3.0.0, use the fresh-directory install command above, keep the old executable, and use a separate `TT_APP_CONFIG_DIR` and disposable workspace for candidate testing. Roll back by running the old executable; no automatic settings migration is performed. For future stable archives, download and verify the next release and extract into a new directory rather than overwriting the old version.
+The 3.0.0 release archive is not a manifest-managed preview: do not pass it to `--update` or the preview uninstaller. To try this candidate alongside 3.0.0, use the fresh-directory install command above, keep the old executable, and use a separate `TT_APP_CONFIG_DIR` and disposable workspace for candidate testing. Roll back by running the old executable. The installer does not migrate configuration files. The candidate can read older companion preferences, retains the 7-Zip and Git toggles, and keeps its serialized settings compatible with the previous preview format; use separate settings directories when comparing versions. For future stable archives, download and verify the next release and extract into a new directory rather than overwriting the old version.
 
 ### Uninstall
 
@@ -172,6 +200,14 @@ The script removes only the verified, managed installation files. It leaves the 
 ## 🚀 Getting started
 
 The UX preview opens in Tree view. Use the toolbar to switch views, click folders in Places, and select a file to preview it. Drag panel dividers to resize them. The file view uses the available height above the status bar. Open **Settings** to customize the layout and save preferences. Settings and Add-ons use a shared list and detail view: navigate with arrows, Enter/Right or mouse, and Back/Esc to return. Narrow windows switch to a single-column list; settings cannot be activated when their labels are clipped. The dashboard keeps the folder filter and match count in the file header, separate from operation messages. Click Search (or press /) to edit the current-folder name filter; Enter accepts, Esc restores the previous filter, and Clear removes it when the full button is visible. Grid view centers file icons and wraps names within each tile. The sidebar groups My Computer, Bookmarks and Devices; the preview yields space when the file area would become too narrow.
+
+### Tree, Grid and List
+
+Tree View uses continuous branch connectors (`├─▸`, `└─▸`, `│`) and lazy expansion of plain directories. Right expands a selected folder or moves to its first child; Left collapses or moves to its parent. Click a folder's own branch marker to expand/collapse at any depth. Expanded rows remain read-only inspection; Enter navigates to a directory or selects a file in its parent before scoped writes. Deep indentation compacts in narrow windows. Symlink and mount boundaries and existing scan limits remain in effect.
+
+Desktop grid: press `1` for a full-width icon layout with original multi-cell folder artwork, distinct common-folder colors, centered names and clickable zoom controls. Preview closes when entering Grid from another view and the previous setting is restored when returning to Tree or List. F9 can reopen preview while in Grid. ASCII and hidden-icon preferences are respected. This is terminal-cell artwork, not a graphical desktop widget or copied Nemo icons. Tree remains the default.
+
+Experimental native bitmap Grid icons: set `TT_GRID_GRAPHICS=1` on a local Kitty-protocol terminal. Original fixed-size RGB artwork is generated in memory (up to 32 visible tiles); the existing cell-art remains the fallback and no file image decoder is used. This is opt-in pending native pixel, resize and modal-placement verification. The folder filter retains incremental redraws while typing, with fresh filesystem scans and scoped checks.
 
 ### File operations
 
@@ -208,6 +244,8 @@ Standard retains verified, synced, no-replace transfers and original retention f
 | Ctrl+O / Ctrl+R | Focus panel / resize panels |
 | Alt+= / Alt+- | Zoom in / out in single-pane views |
 | Alt+G / Ctrl+P | Git manager / companion tools |
+| Alt+Z | Inspect selected archive (read-only) |
+| F11 / Shift+F11 | Icon style / Add-ons |
 | Ctrl+K / Ctrl+, | Command palette / settings |
 | F1 / q | Help / exit |
 
@@ -215,11 +253,21 @@ Terminal shortcuts may take priority over application shortcuts. Use the on-scre
 
 See [release acceptance checks](tests/P0-ACCEPTANCE.md) for remaining validation gates.
 
-## Fonts and file icons
+## 🔤 Fonts and file icons
 
 Terminal Tree renders its own icons and colors. Use any monospace terminal font for normal browsing; no external listing utility is needed.
 
-For richer file-type glyphs, install a **Nerd Font Mono** from [Nerd Fonts](https://www.nerdfonts.com/font-downloads), for example JetBrainsMono Nerd Font Mono, CaskaydiaCove Nerd Font Mono or Hack Nerd Font Mono. Select that font in your terminal emulator settings, then press **F11** in Terminal Tree and select **Seti**. You can also start with `TT_ICON_STYLE=nerd terminal-tree --app`.
+For richer file-type glyphs, install a **Nerd Font Mono** from [Nerd Fonts](https://www.nerdfonts.com/font-downloads), for example JetBrainsMono Nerd Font Mono, CaskaydiaCove Nerd Font Mono or Hack Nerd Font Mono. Select that font in your terminal emulator settings, then press **F11** in Terminal Tree and select **Seti**. You can also start the source-installed preview with:
+
+~~~bash
+TT_ICON_STYLE=nerd "$HOME/terminal-tree-preview/terminal-tree" --app "$HOME"
+~~~
+
+| Profile | Recommended use |
+| :--- | :--- |
+| Unicode (default) | Normal monospace fonts with standard Unicode coverage |
+| Seti / Nerd Font | Patched monospace fonts with file-type glyphs |
+| ASCII | Maximum compatibility when glyphs are unavailable |
 
 Unicode is the default; ASCII is the fallback for missing glyphs or limited terminals. Fonts are optional, user-installed and not bundled. Font family and point size are controlled by the emulator, not Terminal Tree. See [icon notices](ICON-NOTICES.md) for licensing.
 
@@ -244,7 +292,7 @@ sudo apt install 7zip git
 
 Older distributions may provide `p7zip-full` instead of `7zip`. Package availability varies.
 
-Open **Add-ons**, enable the integrations you want, then use **Tools** or Ctrl+P. For Git, open **Git** or press Alt+G in a trusted repository. The local Git manager does not provide remote push/pull or branch switching.
+Open **Add-ons**, enable the integrations you want, then use **Tools** or Ctrl+P. Use Alt+Z to inspect the selected archive without extracting it. For Git, open **Git** or press Alt+G in a trusted repository. The local Git manager does not provide remote push/pull or branch switching.
 
 ### Image and PDF previews (experimental)
 
@@ -280,9 +328,3 @@ Run the executable with `--help` to see the commands available in your build. Te
 MIT-licensed Terminal Tree. Optional external programs retain their own licenses.
 
 </div>
-
-Tree View uses continuous branch connectors (`├─▸`, `└─▸`, `│`) and lazy expansion of plain directories. Right expands a selected folder or moves to its first child; Left collapses or moves to its parent. Click a folder's own branch marker to expand/collapse at any depth. Expanded rows remain read-only inspection; Enter navigates to a directory or selects a file in its parent before scoped writes. Deep indentation compacts in narrow windows. Symlink and mount boundaries and existing scan limits remain in effect.
-
-Desktop grid: press `1` for a full-width icon layout with original multi-cell folder artwork, distinct common-folder colors, centered names and clickable zoom controls. Preview closes when entering Grid from another view and the previous setting is restored when returning to Tree or List. F9 can reopen preview while in Grid. ASCII and hidden-icon preferences are respected. This is terminal-cell artwork, not a graphical desktop widget or copied Nemo icons. Tree remains the default.
-
-Experimental native bitmap Grid icons: set `TT_GRID_GRAPHICS=1` on a local Kitty-protocol terminal. Original fixed-size RGB artwork is generated in memory (up to 32 visible tiles); the existing cell-art remains the fallback and no file image decoder is used. This is opt-in pending native pixel, resize and modal-placement verification. Search keeps the row diff cache during ordinary editing while retaining fresh filesystem scans and scoped checks.
