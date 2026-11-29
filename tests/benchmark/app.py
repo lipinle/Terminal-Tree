@@ -122,6 +122,19 @@ def main(binary):
             (b"\x1b[<0;86;1M", b"Tree View"),
             (b"1", b"Grid View"),
         ])
+        # Exercise the same actions with mouse-only and arrow-driven menus.
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[<0;2;1M", b"Menu"),
+            (b"\x1b[<0;2;4M", b"List view (2)"),
+            (b"\x1b[<0;2;5M", b"List View"),
+            (b"\x1b[21~", b"Menu"),
+            (b"\x1b[B\x1b[B\r", b"Grid view (1)"),
+            (b"\x1b[B\x1b[B\r", b"Grid View"),
+            (b"\x0b", b"Command Palette"),
+            (b"\x1b[<0;2;26M", b"Grid View"),
+            (b"\x1b[<0;2;1M", b"Menu"),
+            (b"\x1b[<0;2;26M", b"Grid View"),
+        ])
         # At 120x26 the sidebar is 19 cells; the console begins at x=20,
         # y=16 and ends above the three-line global status strip.
         session(binary, ["--app", str(root)], root, b"Terminal / Bash |", [

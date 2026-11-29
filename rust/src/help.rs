@@ -1,7 +1,7 @@
 //! In-app command reference. Keep this in sync with the actual event handlers.
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::{Color, Print, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
@@ -232,10 +232,10 @@ fn topic(t: &Topic) -> io::Result<()> {
                     width
                 )),
                 MoveTo(0, h - 1),
-                Print(super::clip("Scroll / PgUp PgDn | Esc back", width))
+                Print(super::clip("[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back", width))
             )?;
         } else if h >= 2 {
-            queue!(out, MoveTo(0, h - 1), Print(super::clip("Esc back", width)))?;
+            queue!(out, MoveTo(0, h - 1), Print(super::clip("[Back] | Esc back", width)))?;
         }
         out.flush()?;
         drop(out);
@@ -262,6 +262,21 @@ fn topic(t: &Topic) -> io::Result<()> {
             Event::Mouse(m) => match m.kind {
                 MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                 MouseEventKind::ScrollDown => top = top.saturating_add(1),
+                MouseEventKind::Down(MouseButton::Left) if h >= 2 && m.row == h - 1 => {
+                    let footer = if h >= 4 {
+                        "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back"
+                    } else {
+                        "[Back] | Esc back"
+                    };
+                    if crate::dialog_controls::hit(width, m.column, footer, "[Back]") {
+                        return Ok(());
+                    }
+                    if crate::dialog_controls::hit(width, m.column, footer, "[Up]") {
+                        top = top.saturating_sub(cap);
+                    } else if crate::dialog_controls::hit(width, m.column, footer, "[Down]") {
+                        top = top.saturating_add(cap);
+                    }
+                }
                 _ => (),
             },
             _ => (),

@@ -24,8 +24,8 @@ impl State {
                 ),
                 ("Next tab (Ctrl+Tab)", KeyCode::Tab, KeyModifiers::CONTROL),
                 ("Open", KeyCode::Enter, plain),
+                ("Close application (q)", KeyCode::Char('q'), plain),
                 ("Properties", KeyCode::Char('i'), plain),
-                ("Exit", KeyCode::Char('q'), plain),
             ],
             1 if writable => vec![
                 ("Copy (Ctrl+C)", KeyCode::Char('c'), plain),
@@ -36,7 +36,10 @@ impl State {
                 ("New folder", KeyCode::Char('n'), plain),
                 ("New file", KeyCode::Char('t'), plain),
                 ("Trash", KeyCode::Delete, plain),
-                ("Undo", KeyCode::Char('u'), plain),
+                ("Undo (u)", KeyCode::Char('u'), plain),
+                ("Select / deselect (Space)", KeyCode::Char(' '), plain),
+                ("Select all (a)", KeyCode::Char('a'), plain),
+                ("Clear marks (A)", KeyCode::Char('A'), plain),
             ],
             1 => vec![(
                 "Select a scoped workspace to enable file operations",
@@ -59,13 +62,16 @@ impl State {
                 ("Hidden files", KeyCode::Char('h'), plain),
                 ("Sort", KeyCode::Char('s'), plain),
                 ("Refresh", KeyCode::F(5), plain),
-                ("Filter", KeyCode::Char('/'), plain),
+                ("Filter by name (/)", KeyCode::Char('/'), plain),
+                ("Filter entry type (F7)", KeyCode::F(7), plain),
+                ("Icon style (F11)", KeyCode::F(11), plain),
             ],
             3 => vec![
                 ("Parent", KeyCode::Left, plain),
                 ("Back", KeyCode::Char('['), plain),
                 ("Forward", KeyCode::Char(']'), plain),
-                ("Locations", KeyCode::Char('m'), plain),
+                ("Locations (m)", KeyCode::Char('m'), plain),
+                ("Switch pane / sidebar (Tab)", KeyCode::Tab, plain),
                 ("Bookmark current directory", KeyCode::Char('b'), plain),
                 ("Bookmarks", KeyCode::Char('B'), plain),
             ],
@@ -111,7 +117,7 @@ impl State {
             );
         }
         if category == 4 && writable {
-            commands.push(("File actions", KeyCode::F(6), plain));
+            commands.push(("File actions (F6)", KeyCode::F(6), plain));
             commands.push(("Recovery", KeyCode::Char('j'), plain));
         }
 

@@ -19,16 +19,21 @@ impl State {
         category: Option<usize>,
         writable: bool,
     ) -> io::Result<Option<Event>> {
-        let category = match category {
-            Some(i) => i,
-            None => {
-                let labels = MENUS.map(|(name, _)| name.to_owned());
-                match crate::choose("Menu", &labels)? {
-                    Some(i) => i,
-                    None => return Ok(None),
-                }
+        if let Some(category) = category {
+            return self.category_menu(category, writable);
+        }
+        let labels = MENUS.map(|(name, _)| name.to_owned());
+        loop {
+            let Some(category) = crate::choose("Menu", &labels)? else {
+                return Ok(None);
+            };
+            if let Some(event) = self.category_menu(category, writable)? {
+                return Ok(Some(event));
             }
-        };
+        }
+    }
+
+    fn category_menu(&self, category: usize, writable: bool) -> io::Result<Option<Event>> {
         let commands = self.commands(category, writable);
         // Settings and Add-ons remain direct one-click destinations.
         if category == 5 || category == 6 {

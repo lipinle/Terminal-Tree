@@ -83,9 +83,12 @@ impl State {
         }
         Ok(())
     }
-    fn controls(&self, searching: bool, writable: bool) -> &'static str {
+    pub(super) fn controls(&self, searching: bool, writable: bool) -> &'static str {
         if searching {
-            return "Filter: type text | Enter accept | Esc cancel";
+            return "Filter: type text | [Accept] [Cancel] | Enter/Esc";
+        }
+        if self.location.is_some() {
+            return "Location: type path | [Go] [Cancel] | Enter/Esc";
         }
         #[cfg(feature = "native-ops")]
         if self.terminal_panel.focused && self.prefs.terminal_visible {
@@ -170,7 +173,7 @@ impl State {
             SetBackgroundColor(self.prefs.selection),
             SetForegroundColor(self.prefs.foreground),
             Print(pad_cell(
-                "Terminal Tree  File  Edit  View  Go  Tools  Settings  Add-ons",
+                "TT Menu [F10]  File  Edit  View  Go  Tools  Settings  Add-ons",
                 usize::from(width)
             )),
             SetForegroundColor(self.prefs.foreground),
@@ -318,7 +321,10 @@ impl State {
             MoveTo(0, h - 2),
             Print(crate::clip(&detail, usize::from(width))),
             MoveTo(0, h - 1),
-            Print(crate::clip(self.controls(searching, writable), usize::from(width)))
+            Print(crate::clip(
+                self.controls(searching, writable),
+                usize::from(width)
+            ))
         )?;
         #[cfg(feature = "native-ops")]
         self.draw_terminal(&mut out, full_h, self.layout(w, h), model)?;
@@ -365,7 +371,7 @@ impl State {
             SetBackgroundColor(self.prefs.selection),
             SetForegroundColor(self.prefs.foreground),
             Print(pad_cell(
-                "Terminal Tree  File  Edit  View  Go  Tools  Settings  Add-ons",
+                "TT Menu [F10]  File  Edit  View  Go  Tools  Settings  Add-ons",
                 usize::from(l.width)
             )),
             SetForegroundColor(self.prefs.foreground),
@@ -556,7 +562,10 @@ impl State {
             MoveTo(0, full_h - 2),
             Print(crate::clip(&detail, usize::from(l.width))),
             MoveTo(0, full_h - 1),
-            Print(crate::clip(self.controls(searching, writable), usize::from(l.width)))
+            Print(crate::clip(
+                self.controls(searching, writable),
+                usize::from(l.width)
+            ))
         )?;
         #[cfg(feature = "native-ops")]
         self.draw_terminal(&mut out, full_h, l, model)?;

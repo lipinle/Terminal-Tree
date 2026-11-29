@@ -21,6 +21,7 @@ fn matches(label: &str, query: &str) -> bool {
 }
 
 pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
+    const FOOTER: &str = "[Back] [Up] [Down] | Enter/Right run | Esc/Left back";
     let mut query = String::new();
     let mut selected = 0usize;
     let mut top = 0usize;
@@ -80,20 +81,20 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
             queue!(
                 out,
                 MoveTo(0, h - 1),
-                Print(super::clip("Up/Down | Enter run | Esc cancel", width))
+                Print(super::clip(FOOTER, width))
             )?;
         }
         out.flush()?;
         drop(out);
         match event::read()? {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
-                if k.code == KeyCode::Esc
+                if matches!(k.code, KeyCode::Esc | KeyCode::Left)
                     || (k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL))
                 {
                     return Ok(None);
                 }
                 match k.code {
-                    KeyCode::Enter if k.kind == KeyEventKind::Press => {
+                    KeyCode::Enter | KeyCode::Right if k.kind == KeyEventKind::Press => {
                         return Ok(rows.get(selected).map(|(i, _)| *i))
                     }
                     KeyCode::Up => selected = selected.saturating_sub(1),
@@ -131,8 +132,18 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                 MouseEventKind::ScrollDown => {
                     selected = (selected + 1).min(rows.len().saturating_sub(1))
                 }
+                MouseEventKind::Down(MouseButton::Left) if h >= 4 && mouse.row == h - 1 => {
+                    if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
+                        return Ok(None);
+                    }
+                    if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
+                        selected = selected.saturating_sub(capacity);
+                    } else if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Down]") {
+                        selected = (selected + capacity).min(rows.len().saturating_sub(1));
+                    }
+                }
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 4 && mouse.row >= 2 && mouse.row < h - 1 =>
+                    if h >= 4 && mouse.row >= 2 && mouse.row < h - 1 && usize::from(mouse.column) < width =>
                 {
                     if let Some((index, _)) = rows.get(top + usize::from(mouse.row - 2)) {
                         return Ok(Some(*index));

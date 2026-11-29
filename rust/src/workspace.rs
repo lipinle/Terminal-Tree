@@ -2,7 +2,7 @@
 use super::worker;
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
     terminal::{self, Clear, ClearType},
@@ -37,15 +37,6 @@ fn error(s: &str) -> io::Error {
 fn path_text(p: &Path) -> String {
     display_name(p.as_os_str())
 }
-fn keys() -> io::Result<crossterm::event::KeyEvent> {
-    loop {
-        if let Event::Key(k) = event::read()? {
-            if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
-                return Ok(k);
-            }
-        }
-    }
-}
 fn cancelled(k: &crossterm::event::KeyEvent) -> bool {
     k.code == KeyCode::Esc
         || (k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c'))
@@ -65,9 +56,12 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
     lines
 }
 pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
+    const BUTTONS: &str = "[Cancel] [OK]";
     let mut input = String::new();
     loop {
         let (w, h) = terminal::size()?;
+        let width = usize::from(w.saturating_sub(1));
+        let buttons = (width >= 40).then(|| width - BUTTONS.len());
         let mut out = io::stdout().lock();
         queue!(
             out,
@@ -75,12 +69,35 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
             Clear(ClearType::CurrentLine),
             Print(super::clip(
                 &format!("{label} {}", display_name(OsStr::new(&input))),
-                usize::from(w).saturating_sub(1)
+                buttons.map_or(width, |start| start - 1)
             ))
         )?;
+        if let Some(start) = buttons {
+            queue!(out, MoveTo(start as u16, h.saturating_sub(1)), Print(BUTTONS))?;
+        }
         out.flush()?;
         drop(out);
-        let k = keys()?;
+        let k = match event::read()? {
+            Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
+            Event::Mouse(mouse)
+                if h > 0
+                    && mouse.row == h - 1
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
+            {
+                if let Some(column) = buttons.and_then(|start| {
+                    mouse.column.checked_sub(start as u16)
+                }) {
+                    if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[Cancel]") {
+                        return Ok(None);
+                    }
+                    if crate::dialog_controls::hit(BUTTONS.len(), column, BUTTONS, "[OK]") {
+                        return Ok(Some(input));
+                    }
+                }
+                continue;
+            }
+            _ => continue,
+        };
         if cancelled(&k) {
             return Ok(None);
         }
@@ -125,6 +142,11 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
             queue!(out, MoveTo(0, (i + 1) as u16), Print(line))?;
         }
+        let footer = if top == end {
+            "[Confirm] [Cancel] [Up]"
+        } else {
+            "[Cancel] [Next] [Up]"
+        };
         queue!(
             out,
             MoveTo(0, h - 2),
@@ -135,11 +157,41 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
                     "Review paths | Enter next/confirm | Esc cancel"
                 },
                 width
-            ))
+            )),
+            MoveTo(0, h - 1),
+            Print(super::clip(footer, width))
         )?;
         out.flush()?;
         drop(out);
-        let k = keys()?;
+        let k = match event::read()? {
+            Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => k,
+            Event::Mouse(mouse) => {
+                match mouse.kind {
+                    MouseEventKind::ScrollUp => top = top.saturating_sub(1),
+                    MouseEventKind::ScrollDown => top = top.saturating_add(1).min(end),
+                    MouseEventKind::Down(MouseButton::Left) if mouse.row == h - 1 => {
+                        if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
+                            return Ok(false);
+                        }
+                        if crate::dialog_controls::hit(width, mouse.column, footer, "[Up]") {
+                            top = top.saturating_sub(cap);
+                        } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Next]") {
+                            top = top.saturating_add(cap).min(end);
+                        } else if top == end
+                            && crate::dialog_controls::hit(width, mouse.column, footer, "[Confirm]")
+                        {
+                            if quick {
+                                return Ok(true);
+                            }
+                            return Ok(prompt(&format!("Type {word}:"))?.as_deref() == Some(word));
+                        }
+                    }
+                    _ => (),
+                }
+                continue;
+            }
+            _ => continue,
+        };
         if cancelled(&k) {
             return Ok(false);
         }

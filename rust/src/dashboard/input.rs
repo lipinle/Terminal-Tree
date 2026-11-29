@@ -74,6 +74,32 @@ impl State {
         let (w, full_h) = terminal::size()?;
         let h = full_h - self.panel_rows(full_h);
         let l = self.layout(w, h);
+        if searching || self.location.is_some() {
+            let row = if self.dual { h } else { full_h }.saturating_sub(1);
+            if let Event::Mouse(mouse) = &event {
+                if mouse.row == row && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                    let footer = self.controls(searching, writable);
+                    let width = usize::from(l.width);
+                    let code = if crate::dialog_controls::hit(width, mouse.column, footer, "[Cancel]") {
+                        Some(KeyCode::Esc)
+                    } else if crate::dialog_controls::hit(width, mouse.column, footer, "[Accept]")
+                        || crate::dialog_controls::hit(width, mouse.column, footer, "[Go]")
+                    {
+                        Some(KeyCode::Enter)
+                    } else {
+                        None
+                    };
+                    if let Some(code) = code {
+                        let event = Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+                        if searching {
+                            return Ok(Some(event));
+                        }
+                        self.handle_location_input(&event, model, l)?;
+                        return Ok(None);
+                    }
+                }
+            }
+        }
         if searching {
             return Ok(Some(event));
         }
@@ -719,6 +745,13 @@ impl State {
     ) -> io::Result<Option<Event>> {
         let h = l.height;
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) && mouse.row == 0 {
+            if mouse.column < 13 && mouse.modifiers == KeyModifiers::NONE {
+                self.side_focus = false;
+                let Some(selected) = self.menu(None, writable)? else {
+                    return Ok(None);
+                };
+                return self.input(selected, model, false, writable);
+            }
             if let Some((i, _)) = MENUS
                 .iter()
                 .enumerate()

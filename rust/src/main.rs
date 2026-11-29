@@ -24,6 +24,7 @@ mod app_settings;
 mod command_palette;
 mod dashboard;
 mod dashboard_frame;
+mod dialog_controls;
 mod edition;
 mod file_icons;
 #[cfg(feature = "native-ops")]
@@ -249,6 +250,7 @@ fn page(title: &str, lines: &[String]) -> io::Result<()> {
 
 // True means Ctrl+C requested leaving the enclosing navigator.
 fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> io::Result<bool> {
+    const FOOTER: &str = "[Close] [Up] [Down] | PgUp/PgDn | q/Esc close";
     let mut top = 0usize;
     loop {
         let (w, h) = terminal::size()?;
@@ -269,12 +271,31 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
             queue!(
                 out,
                 MoveTo(0, h - 1),
-                Print(clip("Up/Down | PgUp/PgDn | q/Esc close", width))
+                Print(clip(FOOTER, width))
             )?;
         }
         out.flush()?;
         drop(out);
-        if let Event::Key(k) = event::read()? {
+        let input = event::read()?;
+        if let Event::Mouse(mouse) = input {
+            match mouse.kind {
+                MouseEventKind::ScrollUp => top = top.saturating_sub(1),
+                MouseEventKind::ScrollDown => top = top.saturating_add(1),
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 3 && mouse.row == h - 1 =>
+                {
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Close]") {
+                        return Ok(false);
+                    }
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
+                        top = top.saturating_sub(cap);
+                    } else if dialog_controls::hit(width, mouse.column, FOOTER, "[Down]") {
+                        top = top.saturating_add(cap);
+                    }
+                }
+                _ => (),
+            }
+        } else if let Event::Key(k) = input {
             if !matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
                 continue;
             }
@@ -284,7 +305,7 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
                 {
                     return Ok(true);
                 }
-                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter => return Ok(false),
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Left => return Ok(false),
                 KeyCode::Up => top = top.saturating_sub(1),
                 KeyCode::Down => top = top.saturating_add(1),
                 KeyCode::PageUp => top = top.saturating_sub(cap),
@@ -297,6 +318,7 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
     }
 }
 fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
+    const FOOTER: &str = "[Back] [Up] [Down] | Up/Down | Enter select | Esc/Left back";
     if lines.is_empty() {
         return Ok(None);
     }
@@ -329,7 +351,7 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
             queue!(
                 out,
                 MoveTo(0, h - 1),
-                Print(clip("Up/Down | Enter select | Esc cancel", width))
+                Print(clip(FOOTER, width))
             )?;
         }
         out.flush()?;
@@ -339,8 +361,18 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
             match mouse.kind {
                 MouseEventKind::ScrollUp => selected = selected.saturating_sub(1),
                 MouseEventKind::ScrollDown => selected = (selected + 1).min(lines.len() - 1),
+                MouseEventKind::Down(MouseButton::Left) if h >= 3 && mouse.row == h - 1 => {
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
+                        return Ok(None);
+                    }
+                    if dialog_controls::hit(width, mouse.column, FOOTER, "[Up]") {
+                        selected = selected.saturating_sub(cap);
+                    } else if dialog_controls::hit(width, mouse.column, FOOTER, "[Down]") {
+                        selected = (selected + cap).min(lines.len() - 1);
+                    }
+                }
                 MouseEventKind::Down(MouseButton::Left)
-                    if h >= 3 && mouse.row > 0 && mouse.row < h - 1 =>
+                    if h >= 3 && mouse.row > 0 && mouse.row < h - 1 && usize::from(mouse.column) < width =>
                 {
                     let index = top + usize::from(mouse.row - 1);
                     if index < lines.len() {
@@ -357,8 +389,8 @@ fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
                 return Ok(None);
             }
             match k.code {
-                KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
-                KeyCode::Enter => return Ok(Some(selected)),
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
+                KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(selected)),
                 KeyCode::Up => selected = selected.saturating_sub(1),
                 KeyCode::Down => selected = (selected + 1).min(lines.len() - 1),
                 KeyCode::PageUp => selected = selected.saturating_sub(cap),
