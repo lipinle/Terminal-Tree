@@ -497,7 +497,9 @@ fn actions_menu(w: &mut workspace::Workspace, model: &mut Model) -> io::Result<O
         ('O', "Recover verified retained copy to new path"),
     ];
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.to_string()).collect();
-    if let Some(i) = choose_with_navigation("Actions - writes require review", &labels, false, true)? {
+    if let Some(i) =
+        choose_with_navigation("Actions - writes require review", &labels, false, true)?
+    {
         w.operate(actions[i].0, model).map(Some)
     } else {
         Ok(None)
