@@ -3,26 +3,58 @@ use super::view::View;
 use std::path::PathBuf;
 use terminal_tree::{display_name, Entry};
 
-pub(super) fn breadcrumb(path: &std::path::Path) -> String {
-    path.components()
-        .map(|p| display_name(p.as_os_str()))
+// Draw and hit-test the same visible suffix; keep the current directory
+// visible when ancestor labels cannot fit.
+fn breadcrumb_parts(path: &std::path::Path, width: u16) -> Vec<(String, Option<PathBuf>)> {
+    use unicode_width::UnicodeWidthStr;
+    let width = usize::from(width);
+    let mut prefix = PathBuf::new();
+    let mut parts = Vec::new();
+    for part in path.components() {
+        prefix.push(part.as_os_str());
+        parts.push((display_name(part.as_os_str()), Some(prefix.clone())));
+    }
+    let total = parts.iter().map(|(label, _)| label.width()).sum::<usize>()
+        + parts.len().saturating_sub(1) * 3;
+    if total <= width {
+        return parts;
+    }
+    let Some((last, _)) = parts.last() else {
+        return parts;
+    };
+    if last.width() + 4 > width {
+        // A clipped component must not act as a navigation target.
+        return vec![(crate::clip(last, width), None)];
+    }
+    let mut used = last.width() + 4;
+    let mut first = parts.len() - 1;
+    while first > 0 && used + parts[first - 1].0.width() + 3 <= width {
+        first -= 1;
+        used += parts[first].0.width() + 3;
+    }
+    parts.drain(..first);
+    parts.insert(0, ("…".into(), None));
+    parts
+}
+
+pub(super) fn breadcrumb(path: &std::path::Path, width: u16) -> String {
+    breadcrumb_parts(path, width)
+        .into_iter()
+        .map(|(label, _)| label)
         .collect::<Vec<_>>()
         .join(" > ")
 }
 
 pub(super) fn breadcrumb_hit(path: &std::path::Path, column: u16, width: u16) -> Option<PathBuf> {
     use unicode_width::UnicodeWidthStr;
-    let mut prefix = PathBuf::new();
+    if column >= width {
+        return None;
+    }
     let mut x = 0usize;
-    for part in path.components() {
-        prefix.push(part.as_os_str());
-        let label = display_name(part.as_os_str());
+    for (label, target) in breadcrumb_parts(path, width) {
         let end = x + label.width();
-        if end > usize::from(width) {
-            break;
-        }
         if (x..end).contains(&usize::from(column)) {
-            return Some(prefix);
+            return target;
         }
         x = end + 3;
     }
@@ -132,11 +164,15 @@ pub(super) fn list_columns(
         format!(
             "{} {:>10} {}",
             pad_cell(name, w - 23),
-            size,
+            crate::clip(size, 10),
             pad_cell(kind, 11)
         )
     } else if w >= 30 {
-        format!("{} {:>12}", pad_cell(name, w - 13), size)
+        format!(
+            "{} {:>12}",
+            pad_cell(name, w - 13),
+            crate::clip(size, 12)
+        )
     } else {
         crate::clip(name, w)
     }

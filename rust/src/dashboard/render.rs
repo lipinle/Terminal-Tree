@@ -408,18 +408,18 @@ impl State {
         } else {
             l.width
         };
+        let nav = if self.location.is_none() && path_width >= 52 {
+            12
+        } else {
+            0
+        };
         let path = if let Some(input) = &self.location {
             format!(
                 "Location: {}",
                 input.display(usize::from(path_width.saturating_sub(10)))
             )
         } else {
-            breadcrumb(&model.directory)
-        };
-        let nav = if self.location.is_none() && path_width >= 52 {
-            12
-        } else {
-            0
+            breadcrumb(&model.directory, path_width.saturating_sub(nav))
         };
         if nav > 0 {
             queue!(

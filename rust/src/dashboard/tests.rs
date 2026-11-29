@@ -21,6 +21,16 @@ fn breadcrumb_and_sort_targets() {
         Some(PathBuf::from("/home/日本語"))
     );
     assert_eq!(breadcrumb_hit(p, 11, 12), None);
+    assert_eq!(file_rows::breadcrumb(p, 12), "… > docs");
+    assert_eq!(breadcrumb_hit(p, 0, 12), None);
+    assert_eq!(breadcrumb_hit(p, 4, 12), Some(p.to_path_buf()));
+    assert_eq!(file_rows::breadcrumb(p, 2), "do");
+    assert_eq!(breadcrumb_hit(p, 0, 2), None);
+    use unicode_width::UnicodeWidthStr;
+    for width in 0..80 {
+        assert!(file_rows::breadcrumb(p, width).width() <= usize::from(width));
+        assert_eq!(breadcrumb_hit(p, width, width), None);
+    }
     assert_eq!(list_sort_hit(40, 60, true), Order::Size);
     assert_eq!(list_sort_hit(55, 60, true), Order::Type);
     assert_eq!(list_sort_hit(32, 40, false), Order::Size);
@@ -69,6 +79,14 @@ fn list_cells_fit_and_sizes_are_readable() {
     for width in 0..150 {
         let text = file_rows::list_columns("ภาษาไทย long name.txt", "1.0 MiB", "txt", width, true);
         assert!(text.width() <= usize::from(width));
+        let oversized = file_rows::list_columns(
+            "file",
+            "12345678901234567890",
+            "txt",
+            width,
+            true,
+        );
+        assert!(oversized.width() <= usize::from(width));
         assert!(
             table_columns(
                 "ภาษาไทย name",
