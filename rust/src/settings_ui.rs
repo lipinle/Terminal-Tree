@@ -4,7 +4,9 @@ use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
     queue,
-    style::{Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor},
+    style::{
+        Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
+    },
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -43,9 +45,7 @@ impl Layout {
     }
 
     fn row(&self, column: u16, row: u16, top: usize, count: usize) -> Option<usize> {
-        if row == 0 || usize::from(row) > self.capacity
-            || usize::from(column) >= self.list_width
-        {
+        if row == 0 || usize::from(row) > self.capacity || usize::from(column) >= self.list_width {
             return None;
         }
         let index = top + usize::from(row - 1);
@@ -121,8 +121,8 @@ pub fn choose_with_details(
         }
         if let Some((x, y, rows)) = l.detail {
             let width = l.width.saturating_sub(x);
-            let name = labels[*selected].split(" | ").next().unwrap_or("");
-            let mut lines = vec![format!("Selected: {name}")];
+            let name = labels[*selected].split(" | ").next().unwrap_or("").trim_end();
+            let mut lines = crate::help::wrap(&format!("Selected: {name}"), width.max(1));
             if let Some(description) = descriptions.get(*selected) {
                 lines.extend(crate::help::wrap(description, width.max(1)));
             }
@@ -130,6 +130,13 @@ pub fn choose_with_details(
                 lines.extend(crate::help::wrap(entry, width.max(1)));
             }
             if x > 0 {
+                queue!(
+                    out,
+                    MoveTo(x as u16, 0),
+                    SetAttribute(Attribute::Bold),
+                    Print(crate::clip("Details", width)),
+                    SetAttribute(Attribute::Reset)
+                )?;
                 for row in 1..=l.capacity {
                     queue!(out, MoveTo((x - 2) as u16, row as u16), Print("│"))?;
                 }
@@ -139,7 +146,11 @@ pub fn choose_with_details(
                 if index == 0 {
                     queue!(out, SetAttribute(Attribute::Bold))?;
                 }
-                queue!(out, Print(crate::clip(line, width)), SetAttribute(Attribute::Reset))?;
+                queue!(
+                    out,
+                    Print(crate::clip(line, width)),
+                    SetAttribute(Attribute::Reset)
+                )?;
             }
         }
         if h > 1 {
@@ -158,14 +169,20 @@ pub fn choose_with_details(
             continue;
         }
         match input {
-            Event::Key(k)
-                if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) =>
-            {
+            Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if k.kind == KeyEventKind::Press
                     && k.code == KeyCode::Char('c')
                     && k.modifiers == KeyModifiers::CONTROL
                 {
                     return Ok(None);
+                }
+                if k.kind == KeyEventKind::Press
+                    && matches!(k.code, KeyCode::Char('h' | 'H'))
+                    && matches!(k.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+                {
+                    if let Some(index) = help {
+                        return Ok(Some(index));
+                    }
                 }
                 if k.modifiers != KeyModifiers::NONE {
                     continue;
@@ -175,11 +192,6 @@ pub fn choose_with_details(
                     KeyCode::Enter | KeyCode::Right if k.kind == KeyEventKind::Press => {
                         if l.can_select(&labels[*selected]) {
                             return Ok(Some(*selected));
-                        }
-                    }
-                    KeyCode::Char('h' | 'H') if k.kind == KeyEventKind::Press => {
-                        if let Some(index) = help {
-                            return Ok(Some(index));
                         }
                     }
                     code => *selected = navigate(*selected, labels.len(), l.capacity, code),

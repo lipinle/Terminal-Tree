@@ -579,7 +579,7 @@ def visual_cases(binary, root, blocked=False):
         (image_dir/"image.png").write_bytes(png)
         session(binary,["--app",str(image_dir)],root,b"Tree View",[
             (b"\x1b[<0;55;1M",b"Add-ons / Integrations"),
-            (b"\x1b[<0;2;5M",b"Visual Preview | Installed | Enabled"),
+            (b"\x1b[<0;2;5M",b"Visual Preview   | Installed     | Enabled"),
             (b"\x1b",b"Visual Preview sandbox"),
         ])
         assert (image_dir/"image.png").read_bytes()==png
@@ -591,7 +591,7 @@ def visual_cases(binary, root, blocked=False):
     (image_dir/"image.png").write_bytes(png)
     session(binary,["--app",str(image_dir)],root,b"Tree View",[
         (b"\x1b[<0;55;1M",b"Add-ons / Integrations"),
-        (b"\x1b[<0;2;5M",b"Visual Preview | Installed | Enabled"),
+        (b"\x1b[<0;2;5M",b"Visual Preview   | Installed     | Enabled"),
         (b"\x1b",b"Page 1/2"),
         (b"\x1b[B\x1b[A",b"Page 1/2"),
         (b"\x1b[<65;100;8M",b"Page 2/2"),
@@ -918,8 +918,42 @@ def companion_actions(binary):
     print("TT_COMPANION_ACTIONS real eza and ZIP inspection passed")
 
 
+def settings_layout(binary):
+    """Keep the selected setting visible and reject clipped actions after resize."""
+    with tempfile.TemporaryDirectory(prefix="tt-settings-layout-") as tmp:
+        root = Path(tmp)
+        sentinel = root / "sentinel"
+        sentinel.write_bytes(b"preserve")
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[<0;45;1M", b"Selected: Appearance / text and colors"),
+            ((5, 18), b"[Back] | Enlarge"),
+            (b"\r", b"[Back] | Enlarge"),
+            ((26, 120), b"Selected: Appearance / text and colors"),
+            (b"\r", b"Settings / Appearance"),
+            (b"\x1b", b"Selected: Appearance / text and colors"),
+            (b"\x1b[B\x1b[B\r", b"Settings / Display"),
+            (b"\x1b", b"Selected: Display / panels and view"),
+            (b"\x1b[F", b"Selected: Reset application preferences"),
+            ((5, 45), b"Reset application preferences (session)"),
+            ((26, 120), b"Selected: Reset application preferences"),
+            (b"\x1b[<0;2;26M", b"Tree View"),
+        ])
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[<0;55;1M", b"Selected: eza"),
+            ((5, 18), b"[Back] | Enlarge"),
+            (b"\r", b"[Back] | Enlarge"),
+            ((26, 120), b"Selected: eza"),
+            (b"\x1b[B", b"Selected: 7-Zip"),
+            (b"\x1b", b"Tree View"),
+        ])
+        assert sentinel.read_bytes() == b"preserve"
+        assert not (root / ".config").exists()
+    print("TT_SETTINGS_LAYOUT resize, visible focus and refusal passed")
+
+
 def main(binary):
     resize_suite(binary)
+    settings_layout(binary)
     companion_actions(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)

@@ -32,7 +32,7 @@ pub fn show(prefs: &mut super::app_settings::Preferences, last: Option<&str>) ->
         let mut labels: Vec<_> = (0..4)
             .map(|i| {
                 format!(
-                    "{} | {} | {}",
+                    "{:<16} | {:<13} | {}",
                     NAMES[i],
                     if installed[i] {
                         "Installed"
@@ -61,6 +61,7 @@ pub fn show(prefs: &mut super::app_settings::Preferences, last: Option<&str>) ->
             "Calibration unavailable / Unicode fallback"
         };
         let extra = [
+            "Name | Installation | State".into(),
             format!("X11 Overlay: {x11}"),
             format!("Graphics: {}", super::native_graphics::backend().label()),
             format!("Last run: {}", last.unwrap_or("None")),

@@ -36,6 +36,14 @@ const NAV_LABELS: [&str; 9] = [
     "Refresh",
 ];
 
+fn color_label(color: Color) -> String {
+    match color {
+        Color::Rgb { r, g, b } => format!("#{r:02X}{g:02X}{b:02X}"),
+        Color::Reset => "Default".into(),
+        other => format!("{other:?}"),
+    }
+}
+
 impl State {
     #[cfg(feature = "native-ops")]
     fn config_path() -> Option<PathBuf> {
@@ -182,7 +190,9 @@ impl State {
                 .map(|(i, name)| format!("{name}: {:?}", NAV_KEYS[self.prefs.navigation[i]]))
                 .collect();
             labels.push("Reset navigation shortcuts".into());
-            let Some(action) = choose("Settings / Navigation shortcuts", &labels, &[], &mut selected)? else {
+            let Some(action) =
+                choose("Settings / Navigation shortcuts", &labels, &[], &mut selected)?
+            else {
                 return Ok(());
             };
             if action == 9 {
@@ -191,7 +201,12 @@ impl State {
             }
             let keys: Vec<_> = NAV_KEYS.iter().map(|key| format!("{key:?}")).collect();
             if let Some(key) =
-                choose("Select key (swaps existing navigation binding)", &keys, &[], &mut 0)?
+                choose(
+                    "Select key (swaps existing navigation binding)",
+                    &keys,
+                    &[],
+                    &mut 0,
+                )?
             {
                 if let Some(other) = self.prefs.navigation.iter().position(|&n| n == key) {
                     self.prefs.navigation.swap(action, other);
@@ -223,10 +238,10 @@ impl State {
                 "Terminal defaults".into(),
                 "Dark theme".into(),
                 "Light theme".into(),
-                "Custom text color (#RRGGBB)".into(),
-                "Custom background color".into(),
-                "Custom accent color".into(),
-                "Custom selection color".into(),
+                format!("Text color: {}", color_label(self.prefs.foreground)),
+                format!("Background: {}", color_label(self.prefs.background)),
+                format!("Accent: {}", color_label(self.prefs.accent)),
+                format!("Selection: {}", color_label(self.prefs.selection)),
                 "Font family and size help".into(),
             ];
             let descriptions = [
@@ -308,7 +323,12 @@ impl State {
                 "Show file type in the detailed list.",
                 "Adjust sidebar, preview and dual-pane widths.",
             ];
-            match choose("Settings / Display (Enter toggles)", &labels, &descriptions, &mut selected)? {
+            match choose(
+                "Settings / Display (Enter toggles)",
+                &labels,
+                &descriptions,
+                &mut selected,
+            )? {
                 None => return Ok(()),
                 Some(0) => {
                     self.prefs.sidebar = !self.prefs.sidebar;
