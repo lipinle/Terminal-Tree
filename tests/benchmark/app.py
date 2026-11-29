@@ -2,6 +2,8 @@
 """PTY acceptance for the application shell and its shared scoped engine."""
 import fcntl
 import json
+import io
+import tarfile
 import os
 from pathlib import Path
 import pty
@@ -257,8 +259,10 @@ def rename_and_keep_both_parity(binary):
     print("TT_RENAME_KEEP_BOTH_PARITY 12 successful/cancel checks across three input routes passed")
 
 
-def confirmation_text(route, word, entered, final):
-    """Type the confirmation using the requested route, not a bypass."""
+def prompt_text(route, label, entered, final):
+    """Submit text through the requested input route."""
+    assert entered and entered.isascii() and entered.isalpha()
+    assert entered.islower() or entered.isupper()
     if route == "shortcut":
         return [(entered.encode() + b"\r", final)]
     steps = [(b"\x1b[<0;109;26M" if route == "mouse" else b"\x1b[A",
@@ -284,9 +288,13 @@ def confirmation_text(route, word, entered, final):
         prefix += char
         activate(13 + ord(char.lower()) - ord("a"), (prefix + "_").encode())
     apply = b"\x1b[<0;2;3M" if route == "mouse" else b"\x1b[D" * focus + b"\r"
-    steps.append((apply, f"Type {word}: {entered}_".encode()))
+    steps.append((apply, f"{label} {entered}_".encode()))
     steps.append((b"\x1b[<0;116;26M" if route == "mouse" else b"\r", final))
     return steps
+
+
+def confirmation_text(route, word, entered, final):
+    return prompt_text(route, f"Type {word}:", entered, final)
 
 
 def trash_restore_purge_parity(binary):
@@ -453,12 +461,86 @@ def transfer_and_undo_parity(binary):
     print("TT_TRANSFER_UNDO_PARITY 18 approval/cancel checks across three input routes passed")
 
 
+def advanced_write_parity(binary):
+    """Exercise archive extraction and bulk rename, including cancel at review."""
+    for route in ("shortcut", "mouse", "arrow"):
+        for operation in ("archive", "bulk"):
+            for cancel in (False, True):
+                with tempfile.TemporaryDirectory(prefix="tt-advanced-write-") as tmp:
+                    root = Path(tmp)
+                    work, journal = root / "work", root / "journal"
+                    work.mkdir(mode=0o700)
+                    journal.mkdir(mode=0o700)
+                    data = work / ".data"
+                    data.mkdir(mode=0o700)
+                    sentinel = root / "untouched"
+                    sentinel.write_bytes(b"outside workspace")
+                    if operation == "archive":
+                        archive = work / "source.tar"
+                        payload = b"archive payload"
+                        with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as tar:
+                            member = tarfile.TarInfo("sample.txt")
+                            member.size = len(payload)
+                            member.mode = 0o600
+                            tar.addfile(member, io.BytesIO(payload))
+                        original = archive.read_bytes()
+                        target = work / "a"
+                        steps = edit_entry(route, b"E", 15, b"Archive layout (review)")
+                        close = b"\x1b[<0;2;26M" if route == "mouse" else b"\r"
+                        steps.append((close, b"Name:"))
+                        steps += prompt_text(route, "Name:", "a", b"Extract to new directory")
+                        final = b"Archive extracted"
+                    else:
+                        originals = {"old-a": b"first payload", "old-b": b"second payload"}
+                        for name, payload in originals.items():
+                            (work / name).write_bytes(payload)
+                        steps = edit_entry(route, b"a", 11, b"Marked: 2")
+                        steps += edit_entry(route, b"N", 17, b"Replace text:")
+                        steps += prompt_text(route, "Replace text:", "old", b"With text (empty removes):")
+                        steps += prompt_text(route, "With text (empty removes):", "new",
+                                             b"Rename 2 items")
+                        final = b"Rename: 2/2 complete"
+                    steps += review_finish(route, cancel, final, "yes")
+                    session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                            root, b"Clipboard: 0 files", steps)
+                    records = [json.loads(p.read_text()) for p in journal.glob("*.done.json")]
+                    if operation == "archive":
+                        assert archive.read_bytes() == original
+                        assert set(work.iterdir()) == ({data, archive} if cancel else {data, archive, target})
+                        if cancel:
+                            assert not target.exists() and not records
+                        else:
+                            assert set(target.iterdir()) == {target / "sample.txt"}
+                            assert (target / "sample.txt").read_bytes() == b"archive payload"
+                            assert len(records) == 1 and records[0]["operation"] == "archive-extract"
+                            assert records[0]["source"] is None and records[0]["destination"] == str(target)
+                            assert records[0]["stage"] and not Path(records[0]["stage"]).exists()
+                    else:
+                        expected = {data}
+                        directions = set()
+                        for name, payload in originals.items():
+                            old, new = work / name, work / name.replace("old", "new")
+                            kept, absent = (old, new) if cancel else (new, old)
+                            expected.add(kept)
+                            assert kept.read_bytes() == payload and not absent.exists()
+                            if not cancel:
+                                directions.add(("move", str(old), str(new)))
+                        assert set(work.iterdir()) == expected
+                        assert len(records) == len(directions)
+                        assert {(r["operation"], r["source"], r["destination"])
+                                for r in records} == directions
+                    assert sentinel.read_bytes() == b"outside workspace"
+                    assert not list(journal.glob("*.pending.json"))
+    print("TT_ADVANCED_WRITE_PARITY 12 archive/bulk-rename approval/cancel checks passed")
+
+
 def main(binary):
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
     rename_and_keep_both_parity(binary)
     trash_restore_purge_parity(binary)
     transfer_and_undo_parity(binary)
+    advanced_write_parity(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")
