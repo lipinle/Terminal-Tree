@@ -737,9 +737,89 @@ def menu_resize_parity(binary):
     print("TT_MENU_RESIZE six hidden/clipped refusal and restored activation cases passed")
 
 
+def f6_resize_parity(binary):
+    """F6 refuses hidden/clipped write actions and keeps Right non-activating."""
+    import signal
+
+    routes = (b"\r", b"\x1b[<0;2;17M")
+    for height, width in ((2, 120), (26, 18)):
+        for action in routes:
+            with tempfile.TemporaryDirectory(prefix="tt-f6-resize-") as tmp:
+                root = Path(tmp)
+                work, journal = root / "work", root / "journal"
+                work.mkdir(mode=0o700)
+                journal.mkdir(mode=0o700)
+                data = work / ".data"
+                data.mkdir(mode=0o700)
+                sentinel = work / "file"
+                sentinel.write_bytes(b"unchanged")
+                master, slave = pty.openpty()
+                process = None
+                try:
+                    def resize(h, w):
+                        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                                    struct.pack("HHHH", h, w, 0, 0))
+                        if process is not None:
+                            os.kill(process.pid, signal.SIGWINCH)
+
+                    def step(keys, marker):
+                        os.write(master, keys)
+                        wait_output(master, process, marker)
+
+                    def drain():
+                        end = time.monotonic() + 0.2
+                        while time.monotonic() < end:
+                            if select.select([master], [], [], 0.02)[0]:
+                                os.read(master, 65536)
+
+                    resize(26, 120)
+                    before = termios.tcgetattr(slave)
+                    env = dict(os.environ, TERM="xterm-256color", HOME=str(root),
+                               XDG_CONFIG_HOME=str(root / ".config"),
+                               TT_APP_CONFIG_DIR=str(root / ".config" / "terminal-tree"))
+                    process = subprocess.Popen([binary, "--workspace", str(work), str(journal), str(data)], cwd=root,
+                                               stdin=slave, stdout=slave, stderr=slave,
+                                               env=env)
+                    wait_output(master, process, b"Rust / workspace")
+                    step(b"\x1b[17~", b"Actions - writes require review")
+                    drain()
+                    step(b"\x1b[B" * 15, b"Paste one item (keep both)")
+                    drain()
+                    resize(height, width)
+                    wait_output(master, process, b"Actions - writes")
+                    drain()
+                    step(action, b"Actions - writes")
+                    drain()
+                    # The same menu remains active after the terminal grows.
+                    resize(26, 120)
+                    wait_output(master, process, b"Paste one item (keep both)")
+                    drain()
+                    step(b"\x1b[C", b"Actions - writes require review")
+                    drain()
+                    step(action, b"clipboard empty")
+                    os.write(master, b"q")
+                    deadline = time.monotonic() + 8
+                    while process.poll() is None and time.monotonic() < deadline:
+                        if select.select([master], [], [], 0.1)[0]:
+                            os.read(master, 65536)
+                    assert process.poll() == 0
+                    assert termios.tcgetattr(slave) == before
+                    assert sentinel.read_bytes() == b"unchanged"
+                    assert set(work.iterdir()) == {data, sentinel}
+                    assert not list(journal.glob("*.pending.json"))
+                finally:
+                    if process is not None and process.poll() is None:
+                        process.kill()
+                        process.wait()
+                    os.close(master)
+                    os.close(slave)
+    print("TT_F6_RESIZE four hidden/clipped refusal, Right refusal and restored activation cases passed")
+
+
 def main(binary):
     palette_resize_parity(binary)
     menu_resize_parity(binary)
+    f6_resize_parity(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
