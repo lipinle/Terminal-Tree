@@ -33,8 +33,9 @@ fn select(
     }
     match mode {
         "unicode" => Backend::Unicode,
-        "kitty" | "ghostty" | "wezterm" => Backend::Kitty,
+        "kitty" | "ghostty" | "wezterm" | "konsole" => Backend::Kitty,
         "sixel" => Backend::Sixel,
+        "alacritty" | "ptyxis" | "cosmic-term" => Backend::Unicode,
         "x11" => {
             if x11 {
                 Backend::X11
@@ -259,6 +260,13 @@ mod tests {
             select("wezterm", "wezterm", "", false, false, true),
             Unicode
         );
+        assert_eq!(
+            select("konsole", "xterm-256color", "konsole", false, false, false),
+            Kitty
+        );
+        for terminal in ["alacritty", "ptyxis", "cosmic-term"] {
+            assert_eq!(select(terminal, "xterm-256color", "", false, false, false), Unicode);
+        }
         assert_eq!(select("", "foot", "", false, false, false), Sixel);
         assert_eq!(select("sixel", "xterm", "", false, false, false), Sixel);
         assert_eq!(select("x11", "xterm", "", false, false, false), Unicode);

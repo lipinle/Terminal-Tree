@@ -52,12 +52,24 @@ enum DesktopTerminal {
     Kitty,
     Ghostty,
     WezTerm,
+    Alacritty,
+    Ptyxis,
+    Cosmic,
+    Konsole,
     Gnome,
 }
 
 #[cfg(feature = "native-ops")]
 fn terminal_kind(term: &str, program: &str, kitty: bool) -> DesktopTerminal {
-    if term == "xterm-ghostty" || program == "ghostty" {
+    if matches!(program, "cosmic-term" | "COSMIC Term") || term == "cosmic-term" {
+        DesktopTerminal::Cosmic
+    } else if program == "ptyxis" || program == "Ptyxis" {
+        DesktopTerminal::Ptyxis
+    } else if program == "konsole" || term == "konsole" {
+        DesktopTerminal::Konsole
+    } else if program == "Alacritty" || program == "alacritty" || term.starts_with("alacritty") {
+        DesktopTerminal::Alacritty
+    } else if term == "xterm-ghostty" || program == "ghostty" {
         DesktopTerminal::Ghostty
     } else if program == "WezTerm" || program == "wezterm" || term == "wezterm" {
         DesktopTerminal::WezTerm
@@ -74,6 +86,10 @@ fn terminal_program(kind: DesktopTerminal) -> io::Result<std::path::PathBuf> {
         DesktopTerminal::Kitty => "kitty",
         DesktopTerminal::Ghostty => "ghostty",
         DesktopTerminal::WezTerm => "wezterm",
+        DesktopTerminal::Alacritty => "alacritty",
+        DesktopTerminal::Ptyxis => "ptyxis",
+        DesktopTerminal::Cosmic => "cosmic-term",
+        DesktopTerminal::Konsole => "konsole",
         DesktopTerminal::Gnome => "gnome-terminal",
     };
     let mut candidates = vec![
@@ -107,11 +123,30 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
         ));
     }
     let id = env::var("KITTY_WINDOW_ID").unwrap_or_default();
-    let kind = terminal_kind(
-        &env::var("TERM").unwrap_or_default(),
-        &env::var("TERM_PROGRAM").unwrap_or_default(),
-        !id.is_empty(),
-    );
+    let program_hint = env::var("TERM_PROGRAM").unwrap_or_default();
+    let hint = if program_hint.is_empty() && env::var_os("KONSOLE_VERSION").is_some() {
+        "konsole"
+    } else if program_hint.is_empty() && env::var_os("ALACRITTY_SOCKET").is_some() {
+        "alacritty"
+    } else {
+        &program_hint
+    };
+    let kind = match env::var("TT_TERMINAL").unwrap_or_default().as_str() {
+        "" | "auto" => terminal_kind(
+            &env::var("TERM").unwrap_or_default(),
+            hint,
+            !id.is_empty(),
+        ),
+        "kitty" => DesktopTerminal::Kitty,
+        "ghostty" => DesktopTerminal::Ghostty,
+        "wezterm" => DesktopTerminal::WezTerm,
+        "alacritty" => DesktopTerminal::Alacritty,
+        "ptyxis" => DesktopTerminal::Ptyxis,
+        "cosmic-term" => DesktopTerminal::Cosmic,
+        "konsole" => DesktopTerminal::Konsole,
+        "gnome-terminal" => DesktopTerminal::Gnome,
+        _ => return Err(io::Error::other("Unknown TT_TERMINAL value")),
+    };
     let program = terminal_program(kind)?;
     let socket = env::var("KITTY_LISTEN_ON").unwrap_or_default();
     if kind == DesktopTerminal::Kitty && !local_kitty_socket(&socket, &id) {
@@ -131,6 +166,30 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
     } else {
         (socket, id)
     };
+    let socket = if kind == DesktopTerminal::Alacritty {
+        let socket = env::var("ALACRITTY_SOCKET").unwrap_or_default();
+        if !owned_unix_socket(Path::new(&socket)) {
+            return Err(io::Error::other(
+                "Alacritty: local IPC unavailable; use its native new-window action",
+            ));
+        }
+        socket
+    } else {
+        socket
+    };
+    // COSMIC has a documented new-window command, not a certified tab IPC.
+    // Do not put the long-lived desktop process under the command timeout.
+    if kind == DesktopTerminal::Cosmic {
+        let mut child = spawn(
+            program.to_str().ok_or_else(|| io::Error::other("invalid executable path"))?,
+            &["--working-directory"],
+            path,
+        )?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        return Ok(());
+    }
     let status = terminal_tab_command(kind, &program, path, &socket, &id).status()?;
     if !status.success() {
         let hint = match kind {
@@ -141,6 +200,10 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
                 "Ghostty tab request failed; +new-tab requires Ghostty 1.4 or later"
             }
             DesktopTerminal::WezTerm => "WezTerm refused the local tab request",
+            DesktopTerminal::Alacritty => "Alacritty refused the local window request",
+            DesktopTerminal::Ptyxis => "Ptyxis tab request failed",
+            DesktopTerminal::Cosmic => "COSMIC Terminal window request failed",
+            DesktopTerminal::Konsole => "Konsole tab request failed",
             DesktopTerminal::Gnome => "GNOME Terminal tab request failed",
         };
         return Err(io::Error::other(format!("{hint} ({status})")));
@@ -205,8 +268,20 @@ fn terminal_tab_command(
                 ])
                 .arg(path);
         }
-        DesktopTerminal::Gnome => {
+        DesktopTerminal::Alacritty => {
+            command
+                .env("ALACRITTY_SOCKET", socket)
+                .args(["msg", "create-window", "--working-directory"])
+                .arg(path);
+        }
+        DesktopTerminal::Ptyxis | DesktopTerminal::Gnome => {
             command.args(["--tab", "--working-directory"]).arg(path);
+        }
+        DesktopTerminal::Konsole => {
+            command.args(["--new-tab", "--workdir"]).arg(path);
+        }
+        DesktopTerminal::Cosmic => {
+            command.arg("--working-directory").arg(path);
         }
     }
     command
@@ -273,7 +348,7 @@ mod tests {
     fn terminal_tab_path_is_one_argument() {
         let path = std::path::Path::new("/tmp/a folder; not a command");
         use super::DesktopTerminal::*;
-        for kind in [Kitty, Ghostty, WezTerm, Gnome] {
+        for kind in [Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, Cosmic, Konsole, Gnome] {
             let command = super::terminal_tab_command(
                 kind,
                 std::path::Path::new("/usr/bin/test-terminal"),
@@ -317,6 +392,10 @@ mod tests {
         );
         assert_eq!(super::terminal_kind("wezterm", "", false), WezTerm);
         assert!(!super::owned_unix_socket(std::path::Path::new("/dev/null")));
+        assert_eq!(super::terminal_kind("alacritty", "", false), Alacritty);
+        assert_eq!(super::terminal_kind("xterm-256color", "ptyxis", false), Ptyxis);
+        assert_eq!(super::terminal_kind("xterm-256color", "cosmic-term", false), Cosmic);
+        assert_eq!(super::terminal_kind("xterm-256color", "konsole", false), Konsole);
         assert_eq!(super::terminal_kind("xterm-256color", "", false), Gnome);
     }
 

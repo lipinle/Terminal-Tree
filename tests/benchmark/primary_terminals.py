@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Kitty/Ghostty/WezTerm desktop smoke, with transcript oracle; not a pixel test."""
+"""Real primary desktop terminal smoke, with transcript oracle; not a pixel test."""
 import json
 import os
 from pathlib import Path
@@ -48,6 +48,7 @@ def smoke(binary, name):
                     "TERM_PROGRAM", "SSH_CONNECTION", "SSH_TTY",
                     "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET"):
             env.pop(key, None)
+        env["TT_TERMINAL"] = name
         socket = f"unix:{base / 'kitty.sock'}"
         if name == "kitty":
             # Private, disposable CI socket only. Production never enables RC.
@@ -64,6 +65,13 @@ def smoke(binary, name):
             )
             command = ["wezterm", "--config-file", str(config), "start",
                        "--always-new-process", "--", *runner]
+        elif name == "alacritty":
+            command = ["alacritty", "--title", title, "-e", *runner]
+        elif name == "ptyxis":
+            command = ["ptyxis", "--standalone", "--title", title, "--", *runner]
+        elif name == "konsole":
+            env["QT_QPA_PLATFORM"] = "xcb"
+            command = ["konsole", "--separate", "-p", f"tabtitle={title}", "-e", *runner]
         else:
             command = ["ghostty", "--gtk-single-instance=false", f"--title={title}",
                        "-e", *runner]
@@ -78,6 +86,11 @@ def smoke(binary, name):
                     try:
                         return xdo("search", "--onlyvisible", "--name", title).splitlines()[0]
                     except (subprocess.CalledProcessError, IndexError):
+                        if name in ("alacritty", "ptyxis", "konsole"):
+                            try:
+                                return xdo("search", "--onlyvisible", "--pid", str(process.pid)).splitlines()[0]
+                            except (subprocess.CalledProcessError, IndexError):
+                                pass
                         return None
 
                 window = wait(window_id, f"{name} window missing")
@@ -166,5 +179,5 @@ def smoke(binary, name):
 
 if __name__ == "__main__":
     binary = str(Path(sys.argv[1]).resolve())
-    for name in ("kitty", "ghostty", "wezterm"):
+    for name in (sys.argv[2:] or ["kitty", "ghostty", "wezterm", "alacritty", "ptyxis", "konsole"]):
         smoke(binary, name)

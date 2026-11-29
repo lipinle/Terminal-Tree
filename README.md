@@ -35,7 +35,7 @@ The Rust edition is the actively developed product; legacy Python editions are h
 
 Session and application preferences can be saved through Settings.
 
-Image/PDF previews require optional helpers. **Kitty, Ghostty and WezTerm are the primary desktop terminal targets.** All three support the native Kitty graphics protocol; GNOME Terminal remains a compatibility target. Terminal Tree is a file manager, not a terminal emulator. Use the Terminal button, Tools / Open terminal tab, or Ctrl+Y to request a separate tab in the current directory. Kitty requires an already permitted local remote-control socket; Terminal Tree never enables remote control or opens a TCP connection. Ghostty's Linux tab command requires 1.4 or newer; older versions can use their own native new-tab shortcut. WezTerm uses its existing local Unix socket and current pane ID, explicitly selecting the local domain. GNOME Terminal keeps its existing tab route. The emulator selects the target window. Native shortcut Ctrl+Shift+T remains available with the default emulator bindings.
+Image/PDF previews require optional helpers. **Kitty, Ghostty, WezTerm, Alacritty, Ptyxis, COSMIC Terminal and Konsole are primary development targets.** Equal priority does not imply identical graphics or tab capabilities; GNOME Terminal remains a compatibility target. Terminal Tree is a file manager, not a terminal emulator. Use the Terminal button, Tools / Open terminal tab, or Ctrl+Y to request a separate tab in the current directory. Kitty requires an already permitted local remote-control socket; Terminal Tree never enables remote control or opens a TCP connection. Ghostty's Linux tab command requires 1.4 or newer; older versions can use their own native new-tab shortcut. WezTerm uses its existing local Unix socket and current pane ID, explicitly selecting the local domain. Ptyxis and Konsole use their documented tab options. Alacritty uses local IPC to create a window; COSMIC Terminal uses the documented working-directory option to open a separate window. Set TT_TERMINAL=ptyxis or TT_TERMINAL=cosmic-term when automatic identification is ambiguous (other accepted values: auto, kitty, ghostty, wezterm, alacritty, konsole, gnome-terminal). GNOME Terminal keeps its existing tab route. The emulator selects the target window. Native shortcut Ctrl+Shift+T remains available with the default emulator bindings.
 
 <a id="system-requirements"></a>
 
@@ -61,7 +61,9 @@ Terminal Tree shares the same file manager UI across terminals. Graphics quality
 | :--- | :--- | :--- |
 | Kitty / Ghostty / WezTerm (primary) | Native RGB² | Native RGB² |
 | GNOME Terminal (X11; compatibility) | X11 RGB¹ | X11 RGB¹ |
-| Konsole | Unicode or Kitty RGB² | Kitty RGB or Sixel² |
+| Konsole (primary) | Unicode or explicit Kitty RGB² | Kitty RGB or Sixel² |
+| Alacritty / COSMIC Terminal (primary) | Unicode | Unicode |
+| Ptyxis (primary) | Unicode | Unicode or explicit Sixel on a compatible VTE build² |
 | foot / mlterm | Unicode | Sixel² |
 | xterm | Unicode | Sixel² |
 | Alacritty / XFCE Terminal | Unicode | Unicode |
@@ -71,7 +73,7 @@ Terminal Tree shares the same file manager UI across terminals. Graphics quality
 
 ² Requires a compatible terminal version and protocol. Kitty, Ghostty and WezTerm are automatically recognized; foot and mlterm use Sixel in expanded previews. Other terminals may require manual selection. Individual terminal integrations still need real-world validation.
 
-If graphics do not work, start with `TT_GRAPHICS=unicode`. For compatible terminals, `TT_GRAPHICS=kitty` (also `TT_GRAPHICS=ghostty` or `TT_GRAPHICS=wezterm`) or `TT_GRAPHICS=sixel` selects the protocol explicitly. Native graphics are optional; browsing does not depend on them.
+If graphics do not work, start with `TT_GRAPHICS=unicode`. For compatible terminals, `TT_GRAPHICS=kitty` (also `TT_GRAPHICS=ghostty`, `TT_GRAPHICS=wezterm` or `TT_GRAPHICS=konsole`) or `TT_GRAPHICS=sixel` selects the protocol explicitly. Native graphics are optional; browsing does not depend on them.
 
 <a id="install"></a>
 
@@ -200,7 +202,7 @@ Standard retains verified, synced, no-replace transfers and original retention f
 | Ctrl+C / X / V | Copy / cut / paste in writable mode |
 | F9 | Toggle preview panel |
 | Alt+P | Switch Auto / Info / Hex preview |
-| Ctrl+Y | Request an external terminal tab in the current directory |
+| Ctrl+Y | Request an external tab or window in the current directory |
 | Alt+V | Open expanded visual preview |
 | F10 / Shift+F10 | Menu / context menu |
 | Ctrl+O / Ctrl+R | Focus panel / resize panels |

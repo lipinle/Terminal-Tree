@@ -89,7 +89,7 @@ pub fn show(prefs: &mut super::app_settings::Preferences, last: Option<&str>) ->
                 "X11: cargo +stable build --release --manifest-path x11-overlay/Cargo.toml".into(),
                 "install -m 700 x11-overlay/target/release/tt-x11-overlay ~/.local/bin/tt-x11-overlay".into(),
                 "Open a dedicated GNOME Terminal on X11; start with TT_GRAPHICS=x11.".into(),
-                "Graphics: auto (Kitty/Ghostty/WezTerm RGB), unicode, kitty, ghostty, wezterm, sixel, x11.".into(),
+                "Graphics: auto, unicode, kitty, ghostty, wezterm, konsole, sixel, x11.".into(),
                 "Sixel: expanded preview only. Use only on a compatible terminal.".into(),
                 "No add-on is installed or updated automatically.".into(),
             ])?,

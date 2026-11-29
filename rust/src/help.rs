@@ -31,7 +31,7 @@ const TOPICS: &[Topic] = &[
             ("q / Esc / Ctrl+C", "Exit the navigator outside a prompt or operation."),
             ("F1 / ?", "Open this guide."),
             ("Ctrl+P", "Native Linux companion tools: eza listing, 7-Zip archive inspection and explicitly trusted Git status. Install the corresponding system packages first."),
-            ("Ctrl+Y / Terminal", "Open an external tab in Kitty, Ghostty 1.4+, WezTerm, or GNOME Terminal (Linux). Kitty requires permitted local remote control. The terminal's own new-tab shortcut also works."),
+            ("Ctrl+Y / Terminal", "Open a tab in Kitty, Ghostty 1.4+, WezTerm, Ptyxis, Konsole or GNOME Terminal, or a window in Alacritty/COSMIC. Set TT_TERMINAL if detection is ambiguous. Kitty requires permitted local remote control."),
             ("Shell navigation", "In tt_rust_nav, Enter on a folder exits to Bash in that folder. Right continues browsing. Esc, q or Ctrl+C cancels the selection."),
         ],
     },

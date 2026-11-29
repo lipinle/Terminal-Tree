@@ -7,7 +7,7 @@ permissions:
 jobs:
   primary-terminals:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -15,7 +15,7 @@ jobs:
       - name: Install primary desktop terminals from Ubuntu
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends kitty ghostty xvfb xauth dbus-x11 xdotool fonts-dejavu-core libgl1-mesa-dri
+          sudo apt-get install -y --no-install-recommends kitty ghostty alacritty ptyxis konsole xvfb xauth dbus-x11 xdotool fonts-dejavu-core libgl1-mesa-dri
           kitty --version
           ghostty +version
       - name: Install pinned official WezTerm AppImage
