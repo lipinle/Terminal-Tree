@@ -1,5 +1,7 @@
 """Guest-only test harness, run on a disposable ext4 virtual disk."""
 import hashlib
+import io
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,26 @@ CASES = (
     "copy-partial", "copy-before-publish", "copy-before-sync",
     "copy-after-sync", "copy-done",
     "move-before-sync", "move-after-sync", "move-done",
+)
+ARCHIVE_CASES = (
+    "extract-journal",
+    "extract-directory",
+    "extract-data",
+    "extract-before-verify",
+    "extract-before-publish",
+    "extract-commit",
+    "extract-before-sync",
+    "extract-after-sync",
+    "extract-done",
+)
+RETAINED_CASES = (
+    "retained-prepare",
+    "retained-verify",
+    "retained-before-publish",
+    "retained-commit",
+    "retained-before-sync",
+    "retained-after-sync",
+    "retained-done",
 )
 PERSONAL_CASES = (
     "trash-journal",
@@ -98,11 +120,11 @@ def tree_manifest(path):
     return json.dumps([entries, links], sort_keys=True, ensure_ascii=True)
 
 
-def read_record(path):
+def read_record(path, owner=None):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "r", encoding="utf-8") as stream:
         st = os.fstat(stream.fileno())
-        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == (os.getuid() if owner is None else owner)
                 and st.st_size <= 1024 * 1024, "invalid journal record")
         record = json.loads(stream.read(1024 * 1024 + 1))
         require(isinstance(record, dict), "journal record must be an object")
@@ -330,14 +352,147 @@ def verify_personal(case, fixture):
     print(f"TT_PASS {case} source={src} trash={dst} info={meta} pending={len(pending)}", flush=True)
 
 
+def archive_entries(fixture):
+    entries = {"folder/file.bin": DATA}
+    directories = {"folder"}
+    if fixture == "tree":
+        directories.update(("folder/nested", "empty"))
+        entries["folder/nested/second.txt"] = b"second file"
+    return directories, entries
+
+
+def prepare_archive(fixture):
+    WORK.mkdir()
+    dirs, entries = archive_entries(fixture)
+    with tarfile.open(WORK / "archive.tar", "w", format=tarfile.USTAR_FORMAT) as archive:
+        for name in sorted(dirs):
+            member = tarfile.TarInfo(name + "/")
+            member.type = tarfile.DIRTYPE
+            archive.addfile(member)
+        for name, data in sorted(entries.items()):
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    (ROOT / "archive.sha256").write_text(digest(WORK / "archive.tar"))
+    SENTINEL.write_text("do not modify")
+    os.sync()
+
+
+def verify_archive(case, fixture):
+    require(digest(WORK / "archive.tar") == (ROOT / "archive.sha256").read_text(),
+            "archive source changed")
+    require(SENTINEL.read_text() == "do not modify", "unrelated data changed")
+    published = DEST.exists()
+    if case not in ("extract-before-sync", "extract-after-sync", "extract-done"):
+        require(not published, "unverified extraction published")
+    if case in ("extract-after-sync", "extract-done"):
+        require(published, "durable extraction missing")
+    if published:
+        dirs, entries = archive_entries(fixture)
+        require(DEST.is_dir() and not DEST.is_symlink(), "wrong destination type")
+        found = {p.relative_to(DEST).as_posix() for p in DEST.rglob("*")}
+        require(found == dirs | entries.keys(), "extracted layout differs")
+        for name in dirs:
+            p = DEST / name
+            require(p.is_dir() and not p.is_symlink() and stat.S_IMODE(p.stat().st_mode) == 0o700,
+                    "wrong extracted directory")
+        for name, data in entries.items():
+            p = DEST / name
+            require(p.is_file() and not p.is_symlink() and p.read_bytes() == data
+                    and stat.S_IMODE(p.stat().st_mode) == 0o600, "extracted payload differs")
+    pending = list(JOURNAL.glob("*.pending.json"))
+    done = list(JOURNAL.glob("*.done.json"))
+    completed = case == "extract-done"
+    require(len(pending) == int(not completed) and len(done) == int(completed),
+            "extraction journal state mismatch")
+    record = read_record((done if completed else pending)[0])
+    require(record.get("operation") == "archive-extract" and record.get("destination") == str(DEST),
+            "wrong extraction journal")
+    if completed:
+        require(not list(WORK.glob(".terminal-tree-copy-*")), "completed extraction left staging")
+    print("TT_PASS " + case, flush=True)
+
+
+def prepare_retained():
+    WORK.mkdir(mode=0o700)
+    JOURNAL.mkdir(parents=True, mode=0o700)
+    target = Path("/mnt/target")
+    os.chown(target, 1000, 1000)
+    target.chmod(0o700)
+    SOURCE.write_bytes(DATA)
+    SOURCE.chmod(0o600)
+    os.utime(SOURCE, ns=(1700000000123456789, 1700000000123456789))
+    SENTINEL.write_text("do not modify")
+    for p in (WORK, SOURCE, SENTINEL, JOURNAL, JOURNAL.parent, JOURNAL.parent.parent):
+        os.chown(p, 1000, 1000)
+    (target / "sentinel").write_text("other disk")
+    os.sync()
+
+
+def verify_retained(case):
+    target = Path("/mnt/target")
+    dst = target / "destination.bin"
+    retained = list(WORK.glob(".terminal-tree-copy-*/original"))
+    require(SENTINEL.read_text() == "do not modify" and
+            (target / "sentinel").read_text() == "other disk", "unrelated data changed")
+    require(int(SOURCE.exists()) + len(retained) == 1, "original lost or duplicated")
+    if case in ("retained-prepare", "retained-verify", "retained-before-publish", "retained-commit"):
+        require(SOURCE.exists(), "original moved too early")
+    if case in ("retained-after-sync", "retained-done"):
+        require(not SOURCE.exists() and len(retained) == 1, "durable retention missing")
+    require(dst.exists() == (case != "retained-prepare"), "published copy state mismatch")
+    for p in ([SOURCE] if SOURCE.exists() else retained) + ([dst] if dst.exists() else []):
+        st = p.lstat()
+        require(stat.S_ISREG(st.st_mode) and digest(p) == EXPECTED
+                and stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == 1000
+                and st.st_gid == 1000 and st.st_mtime_ns == 1700000000123456789
+                and not os.listxattr(p), "retained/copy data or metadata differs")
+    pending = list(JOURNAL.glob("*.pending.json"))
+    done = list(JOURNAL.glob("*.done.json"))
+    if case == "retained-prepare":
+        require(not pending and not done, "journal created before prepare")
+    else:
+        completed = case == "retained-done"
+        require(len(pending) == int(not completed) and len(done) == 1 + int(completed),
+                "retained journal state mismatch")
+        records = [read_record(p, 1000) for p in pending + done]
+        require(sorted(r.get("operation") for r in records) == ["copy", "retained-move"],
+                "wrong retained journal operations")
+        require(all(r.get("source") == str(SOURCE) and r.get("destination") == str(dst)
+                    for r in records), "wrong retained journal paths")
+        record = next(r for r in records if r["operation"] == "retained-move")
+        if retained:
+            require(record.get("stage") == str(retained[0]), "wrong retained evidence path")
+    print("TT_PASS " + case, flush=True)
+
+
 def main():
     args = dict(token.split("=", 1) for token in Path("/proc/cmdline").read_text().split()
                 if "=" in token)
     case = args.get("tt_case")
-    require(case in CASES + PERSONAL_CASES, "invalid case")
+    require(case in CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES, "invalid case")
     require(args.get("tt_engine") == "rust", "native crash-test engine required")
     fixture = args.get("tt_fixture", "file")
     require(fixture in ("file", "tree"), "invalid fixture")
+    if case in ARCHIVE_CASES:
+        if args.get("tt_phase") == "verify":
+            verify_archive(case, fixture)
+            return
+        require(args.get("tt_phase") == "execute", "invalid phase")
+        prepare_archive(fixture)
+        subprocess.run(["/tt/tt-crash-probe", case, fixture], check=True)
+        raise RuntimeError("archive probe unexpectedly returned")
+    if case in RETAINED_CASES:
+        require(fixture == "file", "retained move needs file fixture")
+        if args.get("tt_phase") == "verify":
+            verify_retained(case)
+            return
+        require(args.get("tt_phase") == "execute", "invalid phase")
+        prepare_retained()
+        env = dict(os.environ, HOME=str(WORK), XDG_DATA_HOME=str(WORK / ".local/share"))
+        subprocess.run(["/tt/tt-crash-probe", case, fixture], env=env,
+                       user=1000, group=1000, extra_groups=[], check=True)
+        raise RuntimeError("retained probe unexpectedly returned")
     if case in PERSONAL_CASES:
         if args.get("tt_phase") == "execute":
             prepare_personal(case, fixture)

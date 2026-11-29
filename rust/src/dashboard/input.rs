@@ -109,6 +109,15 @@ impl State {
         searching: bool,
         writable: bool,
     ) -> io::Result<Option<Event>> {
+        if matches!(event, Event::Mouse(_)) {
+            if let Some(size) = self.frame_cache.dimensions() {
+                if terminal::size()? != size {
+                    self.last_file_click = None;
+                    self.frame_cache.invalidate();
+                    return Ok(None);
+                }
+            }
+        }
         // Preserve a candidate only across passive motion/release or a plain
         // click on the same cell. All other input breaks the pair.
         if !matches!(&event, Event::Mouse(mouse)
@@ -1267,6 +1276,9 @@ impl State {
         let code = key.code;
         // Modified keys must never accidentally dispatch a plain destructive shortcut.
         if key.modifiers.contains(KeyModifiers::CONTROL) {
+            if key.modifiers != KeyModifiers::CONTROL || key.kind != KeyEventKind::Press {
+                return Ok(None);
+            }
             let mapped = match code {
                 KeyCode::Char('q') => Some(KeyCode::Char('q')),
                 KeyCode::Char('c') if writable => Some(KeyCode::Char('c')),
@@ -1289,6 +1301,9 @@ impl State {
             return Ok(None);
         }
         if key.modifiers.contains(KeyModifiers::ALT) {
+            if key.modifiers != KeyModifiers::ALT || key.kind != KeyEventKind::Press {
+                return Ok(None);
+            }
             let mapped = match code {
                 KeyCode::Left => Some(KeyCode::Char('[')),
                 KeyCode::Right => Some(KeyCode::Char(']')),

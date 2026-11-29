@@ -1,0 +1,54 @@
+name: Release desktop verification
+on:
+  push:
+    branches: ['release-candidate/**']
+permissions:
+  contents: read
+jobs:
+  gnome-terminal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install real GNOME Terminal and accessibility tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-terminal xvfb xauth dbus-x11 xdotool python3-pyatspi at-spi2-core fonts-dejavu-core
+      - name: Build candidate
+        run: cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
+      - name: Verify navigation and mouse menu in GNOME Terminal
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 tests/benchmark/gnome_premerge.py rust/target/release/terminal-tree
+  file-managers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Nemo and benchmark tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nemo xvfb xauth dbus-x11 python3-pyatspi at-spi2-core unzip file
+      - name: Download pinned official Yazi release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=yazi-x86_64-unknown-linux-gnu.zip
+          mkdir -p "$RUNNER_TEMP/yazi"
+          gh release download v26.9.1 --repo sxyazi/yazi --pattern "$asset" --dir "$RUNNER_TEMP/yazi"
+          digest=$(gh api repos/sxyazi/yazi/releases/tags/v26.9.1 --jq '.assets[] | select(.name == "yazi-x86_64-unknown-linux-gnu.zip") | .digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$(printf '%s' "$digest" | cut -d: -f2)" "$RUNNER_TEMP/yazi/$asset" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/yazi/$asset" -d "$RUNNER_TEMP/yazi"
+          exe=$(find "$RUNNER_TEMP/yazi" -type f -name yazi -print -quit)
+          test -n "$exe"
+          dirname "$exe" >> "$GITHUB_PATH"
+      - name: Build candidate
+        run: cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
+      - name: Measure real Nemo and Yazi on a disposable fixture
+        run: |
+          /usr/bin/python3 tests/benchmark/compare_file_managers.py --binary rust/target/release/terminal-tree --entries 100 --rounds 3

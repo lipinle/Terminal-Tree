@@ -69,7 +69,16 @@ jobs:
           bash -n rust/install-preview.sh
           bash -n rust/integration-preview.sh
       - name: Verify side-by-side preview installation
-        run: python3 tests/benchmark/install_preview.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tt-stable-archive"
+          gh release download v3.0.0 --repo lipinle/Terminal-Tree --pattern terminal-tree-3.0.0-linux-x86_64.tar.gz --pattern SHA256SUMS --dir "$RUNNER_TEMP/tt-stable-archive"
+          cd "$RUNNER_TEMP/tt-stable-archive"
+          sha256sum -c SHA256SUMS
+          cd "$GITHUB_WORKSPACE"
+          TT_TEST_STABLE_ARCHIVE="$RUNNER_TEMP/tt-stable-archive/terminal-tree-3.0.0-linux-x86_64.tar.gz" python3 tests/benchmark/install_preview.py
       - name: Measure native scan and startup
         run: |
           python3 tests/benchmark/scan.py --binary rust/target/release/terminal-tree

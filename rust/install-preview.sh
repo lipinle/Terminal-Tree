@@ -22,10 +22,15 @@ IFS= read -r -d '' lexical < <(realpath -zms -- "$1")
 if [[ -e "$target" || -L "$target" ]]; then echo "Refusing existing destination." >&2; exit 1; fi
 IFS= read -r -d '' parent < <(dirname -z -- "$target")
 [[ -d "$parent" && -O "$parent" ]] || { echo "Owned existing parent required." >&2; exit 1; }
+parent_mode=$(stat -c "%a" -- "$parent")
+(( (8#$parent_mode & 022) == 0 )) || { echo "Non-writable-by-others parent required." >&2; exit 1; }
+parent_identity=$(stat -c "%d:%i:%u:%a" -- "$parent")
 # Use the same explicit build directory that supplies the installed binary.
 # An inherited CARGO_TARGET_DIR or cargo configuration must not select a
 # different artifact while this script copies a stale local executable.
 cargo build --locked --release --manifest-path "$here/Cargo.toml" --target-dir "$here/target" --features native-ops --bin terminal-tree
+[[ $(stat -c "%d:%i:%u:%a" -- "$parent") == "$parent_identity" ]] ||
+    { echo "Installation parent changed during build." >&2; exit 1; }
 umask 077
 mkdir -- "$target"
 # Never overwrite existing files. Failure leaves a new directory for inspection.

@@ -10,7 +10,7 @@ root=$(mktemp -d)
 # The guest root itself must be traversable by the unprivileged native probe.
 chmod 755 "$root"
 trap 'rm -rf -- "$root"' EXIT
-mkdir -p "$root"/{tt/bin,tt/modules,dev,proc,sys,mnt/data,tmp,usr/bin,usr/lib,etc}
+mkdir -p "$root"/{tt/bin,tt/modules,dev,proc,sys,mnt/data,mnt/target,tmp,usr/bin,usr/lib,etc}
 install -m 755 "$(command -v busybox)" "$root/tt/busybox"
 for app in sh mount insmod mkdir sleep cat; do ln -s ../busybox "$root/tt/bin/$app"; done
 copy_binary() {

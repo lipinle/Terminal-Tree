@@ -248,7 +248,11 @@ fn topic(t: &Topic) -> io::Result<()> {
         }
         out.flush()?;
         drop(out);
-        match event::read()? {
+        let event = event::read()?;
+        if matches!(event, Event::Mouse(_)) && terminal::size()? != (w, h) {
+            continue;
+        }
+        match event {
             Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
                     return Ok(());
@@ -271,7 +275,9 @@ fn topic(t: &Topic) -> io::Result<()> {
             Event::Mouse(m) => match m.kind {
                 MouseEventKind::ScrollUp => top = top.saturating_sub(1),
                 MouseEventKind::ScrollDown => top = top.saturating_add(1),
-                MouseEventKind::Down(MouseButton::Left) if h >= 2 && m.row == h - 1 => {
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 2 && m.row == h - 1 && crate::dialog_controls::plain_click(&m) =>
+                {
                     let footer = if h >= 4 {
                         "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back"
                     } else {

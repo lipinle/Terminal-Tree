@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
 """Install into a fresh private directory; prove no modification to a fake existing Bashrc."""
-import os, subprocess, tempfile, sys
+import os, subprocess, tempfile, sys, tarfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
     base=Path(tmp); target=base/"native\n"
     rc=base/".bashrc"; rc.write_bytes(b"# untouched\n")
+    stable = None
+    if os.environ.get("TT_TEST_STABLE_ARCHIVE"):
+        stable = base / "stable-3.0.0"
+        stable.mkdir(mode=0o700)
+        with tarfile.open(os.environ["TT_TEST_STABLE_ARCHIVE"], "r:gz") as archive:
+            members = archive.getmembers()
+            assert sorted(m.name for m in members) == ["LICENSE", "README.md", "integration.sh", "terminal-tree"]
+            assert all(m.isfile() and m.size <= 64 * 1024 * 1024 for m in members)
+            for member in members:
+                (stable / member.name).write_bytes(archive.extractfile(member).read())
+        (stable / "terminal-tree").chmod(0o700)
+        assert subprocess.check_output([str(stable / "terminal-tree"), "--version"], text=True).strip() == "terminal-tree Rust 3.0.0"
+        stable_before = {p.name: p.read_bytes() for p in stable.iterdir()}
     # Installer is passed an explicit target and must not read/write HOME's shell config.
     env=dict(os.environ,HOME=str(base),CARGO_HOME=os.environ.get("CARGO_HOME",str(Path.home()/".cargo")),RUSTUP_HOME=os.environ.get("RUSTUP_HOME",str(Path.home()/".rustup")))
     # The installer deliberately selects its own build directory.
@@ -55,6 +68,12 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
         env=env, capture_output=True, timeout=15,
     )
     assert nested_alias.returncode != 0 and not (target/"new").exists()
+    shared = base / "shared-parent"
+    shared.mkdir(mode=0o700)
+    shared.chmod(0o777)
+    refused = subprocess.run(["bash", str(ROOT/"rust/install-preview.sh"), str(shared/"new")],
+                             env=env, capture_output=True, timeout=15)
+    assert refused.returncode != 0 and not (shared/"new").exists()
     missing_args = subprocess.run(
         ["bash", str(ROOT/"rust/install-preview.sh"), "--update"],
         cwd=base, env=env, capture_output=True, timeout=15,
@@ -93,4 +112,8 @@ with tempfile.TemporaryDirectory(prefix="tt-preview-install-") as tmp:
     assert target.is_dir() and not list(target.iterdir())
     assert rc.read_bytes()==b"# untouched\n"
     subprocess.run([str(updated/"terminal-tree"),"--version"],check=True,timeout=15)
+    if stable is not None:
+        assert {p.name: p.read_bytes() for p in stable.iterdir()} == stable_before
+        assert subprocess.check_output([str(stable / "terminal-tree"), "--version"], text=True).strip() == "terminal-tree Rust 3.0.0"
+        print("TT_STABLE_ROLLBACK preserved stable 3.0.0 archive and executable")
     print("TT_PREVIEW_INSTALL install, side-by-side update, guarded uninstall and untouched bashrc passed")

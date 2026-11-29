@@ -20,7 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [file, tree]
-        group: [transfer-trash, restore-purge]
+        group: [transfer-trash, restore-purge, archive]
+        include:
+          - fixture: file
+            group: retained
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Cache Cargo registry downloads
@@ -51,10 +54,15 @@ jobs:
           set -euo pipefail
           if [[ "$TT_GROUP" == transfer-trash ]]; then
             cases=(copy-partial copy-before-publish copy-before-sync copy-after-sync copy-done move-before-sync move-after-sync move-done trash-journal trash-info-synced trash-before-sync trash-after-sync trash-done)
-          else
+          elif [[ "$TT_GROUP" == restore-purge ]]; then
             cases=(restore-journal restore-before-sync restore-after-sync restore-info-before-sync restore-info-after-sync restore-done purge-journal purge-entry-before-sync purge-entry-after-sync purge-data-synced purge-info-before-sync purge-info-after-sync purge-done)
+          elif [[ "$TT_GROUP" == archive ]]; then
+            cases=(extract-journal extract-directory extract-data extract-before-verify extract-before-publish extract-commit extract-before-sync extract-after-sync extract-done)
+          elif [[ "$TT_GROUP" == retained && "$TT_FIXTURE" == file ]]; then
+            cases=(retained-prepare retained-verify retained-before-publish retained-commit retained-before-sync retained-after-sync retained-done)
+          else
+            exit 1
           fi
-          test "${#cases[@]}" -eq 13
           # Verify the complete matrix covers the harness exactly once.
           python3 - <<'PY'
           import re, runpy
@@ -62,8 +70,8 @@ jobs:
           ns = runpy.run_path("tests/crash/run_vm_tests.py")
           groups = re.findall(r"^\s+cases=\(([^)]+)\)", Path(".github/workflows/rust-crash.yml").read_text(), re.M)
           all_cases = [case for group in groups for case in group.split()]
-          assert len(groups) == 2 and all(len(g.split()) == 13 for g in groups)
-          assert sorted(all_cases) == sorted(ns["CASES"] + ns["PERSONAL_CASES"])
+          assert [len(g.split()) for g in groups] == [13, 13, 9, 7]
+          assert sorted(all_cases) == sorted(ns["CASES"] + ns["PERSONAL_CASES"] + ns["ARCHIVE_CASES"] + ns["RETAINED_CASES"])
           PY
           args=()
           for case in "${cases[@]}"; do args+=(--case "$case"); done

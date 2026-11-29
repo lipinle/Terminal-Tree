@@ -35,6 +35,22 @@ const CASES: &[&str] = &[
     "purge-info-before-sync",
     "purge-info-after-sync",
     "purge-done",
+    "extract-journal",
+    "extract-directory",
+    "extract-data",
+    "extract-before-verify",
+    "extract-before-publish",
+    "extract-commit",
+    "extract-before-sync",
+    "extract-after-sync",
+    "extract-done",
+    "retained-prepare",
+    "retained-verify",
+    "retained-before-publish",
+    "retained-commit",
+    "retained-before-sync",
+    "retained-after-sync",
+    "retained-done",
 ];
 fn fail(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -58,6 +74,18 @@ fn new_directory(parent: &File, name: &str) -> io::Result<File> {
     dir.sync_all()?;
     parent.sync_all()?;
     Ok(dir)
+}
+fn pause_at(case: &str, point: &str) -> io::Result<()> {
+    if point == case {
+        let mut out = io::stdout().lock();
+        writeln!(out, "TT_CUT_READY {case}")?;
+        out.flush()?;
+        drop(out);
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    }
+    Ok(())
 }
 fn run() -> io::Result<()> {
     let case = std::env::args()
@@ -94,6 +122,36 @@ fn run() -> io::Result<()> {
             }),
         "disposable ext4 guest mount required",
     )?;
+    if case.starts_with("retained-") {
+        require(
+            fixture == "file"
+                && rustix::process::getuid().as_raw() == 1000
+                && rustix::process::geteuid().as_raw() == 1000,
+            "unprivileged retained-move guest required",
+        )?;
+        let home = Path::new(ROOT).join("work");
+        let journal = Path::new(ROOT).join("state/terminal-tree/operations");
+        let target = Path::new("/mnt/target");
+        require(
+            fs::read_to_string("/proc/self/mountinfo")?
+                .lines()
+                .any(|line| {
+                    let Some((left, right)) = line.split_once(" - ") else {
+                        return false;
+                    };
+                    left.split_whitespace().nth(4) == Some("/mnt/target")
+                        && right.split_whitespace().take(2).eq(["ext4", "/dev/vdb"])
+                }),
+            "second disposable ext4 mount required",
+        )?;
+        let engine = Engine::new_personal(&home, &journal, &[target.to_path_buf()], &[])?;
+        let review = engine.review(&home.join("source.bin"))?;
+        let destination = engine.destination(&target.join("destination.bin"))?;
+        let mut checkpoint = |point: &str| pause_at(&case, point);
+        engine.move_retaining_source(&review, &destination, &mut checkpoint)?;
+        checkpoint("retained-done")?;
+        return Err(fail("expected retained cut point was not reached"));
+    }
     let personal =
         case.starts_with("trash-") || case.starts_with("restore-") || case.starts_with("purge-");
     if personal {
@@ -145,6 +203,14 @@ fn run() -> io::Result<()> {
     let work = Path::new(ROOT).join("work");
     let journal = Path::new(ROOT).join("state/terminal-tree/operations");
     let engine = Engine::new(&work, &journal)?;
+    if case.starts_with("extract-") {
+        let bytes = engine.read_archive_for_extraction(&work.join("archive.tar"))?;
+        let destination = engine.destination(&work.join("destination.bin"))?;
+        let mut checkpoint = |point: &str| pause_at(&case, point);
+        engine.extract_archive_reviewed_with(&destination, &bytes, &mut checkpoint)?;
+        checkpoint("extract-done")?;
+        return Err(fail("expected extraction cut point was not reached"));
+    }
     let review = engine.review(&work.join("source.bin"))?;
     let kind = if case.starts_with("copy-") {
         Transfer::Copy

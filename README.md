@@ -19,7 +19,7 @@ Browse files, organize folders, inspect documents and work with Git — without 
 
 The Rust edition is the actively developed product; legacy Python editions are historical and no longer maintained as the active edition. Existing Python installations are not modified by the Rust installer.
 
-[UX preview builds and application screenshot artifacts](https://github.com/lipinle/Terminal-Tree/actions/workflows/rust-development.yml?query=branch%3Aux-companion-tools) (sign in to GitHub to download available artifacts).
+[UX preview builds and application screenshot artifacts](https://github.com/lipinle/Terminal-Tree/actions/workflows/rust-development.yml) (sign in to GitHub to download available artifacts).
 
 <a id="features"></a>
 
@@ -49,7 +49,7 @@ Image/PDF previews require optional helpers. The embedded Bash panel supports AN
 | Windows | Reduced read-only source build; stable Windows CI tested; no downloadable executable |
 | macOS | Not runtime-validated; no supported release package yet |
 
-The stable prebuilt archive is Linux x86-64 and targets Ubuntu 24.04-compatible system libraries. The source build requires Rust, a C toolchain and GNU/Linux utilities. The optional visual helper requires Rust 1.92 or newer. The latest UX preview has development CI coverage, not a full release compatibility certification.
+The stable prebuilt archive is Linux x86-64 and targets Ubuntu 24.04-compatible system libraries. The source build requires Rust, a C toolchain and GNU/Linux utilities. The optional visual helper requires Rust 1.92 or newer. The development preview has CI coverage; the exact release candidate must pass the release acceptance matrix before publication.
 
 <a id="terminal-compatibility"></a>
 
@@ -104,7 +104,7 @@ Install [Rust](https://www.rust-lang.org/tools/install) first. On Ubuntu or Linu
 
 ~~~bash
 sudo apt install git build-essential coreutils gzip
-git clone --branch ux-companion-tools \
+git clone --branch main \
   https://github.com/lipinle/Terminal-Tree.git terminal-tree-source
 cd terminal-tree-source
 bash rust/install-preview.sh "$HOME/terminal-tree-preview"
@@ -134,7 +134,7 @@ cargo build --locked --release --manifest-path rust/Cargo.toml --no-default-feat
 .\rust\target\release\terminal-tree.exe --app $HOME
 ~~~
 
-Native file writes, the Bash panel and Linux-only add-ons are unavailable. The current UX preview has not completed Windows release testing.
+Native file writes, the Bash panel and Linux-only add-ons are unavailable. The portable Windows build is read-only; the exact release candidate must pass Windows CI before publication.
 
 <a id="update-and-uninstall"></a>
 
@@ -200,12 +200,17 @@ Review the displayed paths before confirming an operation. The journal is not a 
 | Alt+P | Switch Auto / Info / Hex preview |
 | Alt+V | Open expanded visual preview |
 | Alt+T / Alt+H | Focus / show or hide terminal panel |
+| Alt+M | Guided terminal controls (without taking raw shell focus) |
+| F10 / Shift+F10 | Menu / context menu |
+| Ctrl+O / Ctrl+R | Focus panel / resize panels |
 | Alt+S | Start or close persistent Bash session |
 | Alt+G / Ctrl+P | Git manager / companion tools |
 | Ctrl+K / Ctrl+, | Command palette / settings |
 | F1 / q | Help / exit |
 
-Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs.
+Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs. At the first row, Up opens or focuses the menu; use arrows and Enter to choose actions. Text prompts offer [Keys] or Up to open the on-screen keyboard. Guided terminal controls cover common shell keys; a raw interactive shell is not certified for mouse-only or arrow-only operation.
+
+See [release acceptance checks](tests/P0-ACCEPTANCE.md) for remaining validation gates.
 
 <a id="add-ons"></a>
 

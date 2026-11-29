@@ -4,7 +4,7 @@ Run on Linux Mint with actual installed Nemo and Yazi. Install benchmark-only de
 
 ```bash
 sudo apt install nemo xvfb xauth dbus-x11 python3-pyatspi util-linux
-cargo build --locked --release --manifest-path rust/Cargo.toml --bin terminal-tree
+cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
 /usr/bin/python3 tests/benchmark/compare_file_managers.py --binary rust/target/release/terminal-tree --entries 1000 --rounds 6
 ```
 

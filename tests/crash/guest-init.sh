@@ -14,6 +14,17 @@ while [ ! -b /dev/vda ]; do
     sleep 1
 done
 mount -t ext4 -o rw /dev/vda /mnt/data
+case "$(cat /proc/cmdline)" in
+    *tt_case=retained-*)
+        i=0
+        while [ ! -b /dev/vdb ]; do
+            i=$((i+1))
+            if [ "$i" -ge 30 ]; then echo "TT_FAIL no second virtual disk"; exit 1; fi
+            sleep 1
+        done
+        mount -t ext4 -o rw /dev/vdb /mnt/target
+        ;;
+esac
 export HOME=/mnt/data/home
 export XDG_STATE_HOME=/mnt/data/state
 export XDG_CONFIG_HOME=/mnt/data/config

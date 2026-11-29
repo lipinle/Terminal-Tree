@@ -13,6 +13,26 @@ CASES = (
     "copy-after-sync", "copy-done",
     "move-before-sync", "move-after-sync", "move-done",
 )
+ARCHIVE_CASES = (
+    "extract-journal",
+    "extract-directory",
+    "extract-data",
+    "extract-before-verify",
+    "extract-before-publish",
+    "extract-commit",
+    "extract-before-sync",
+    "extract-after-sync",
+    "extract-done",
+)
+RETAINED_CASES = (
+    "retained-prepare",
+    "retained-verify",
+    "retained-before-publish",
+    "retained-commit",
+    "retained-before-sync",
+    "retained-after-sync",
+    "retained-done",
+)
 PERSONAL_CASES = (
     "trash-journal",
     "trash-info-synced",
@@ -35,7 +55,7 @@ PERSONAL_CASES = (
 )
 
 
-def boot(kernel, initrd, disk, case, phase, log, timeout, engine="rust", fixture="file"):
+def boot(kernel, initrd, disk, case, phase, log, timeout, engine="rust", fixture="file", second=None):
     expected = ("TT_CUT_READY " if phase == "execute" else "TT_PASS ") + case
     args = [
         "qemu-system-x86_64", "-machine", "q35", "-accel", "tcg",
@@ -47,6 +67,9 @@ def boot(kernel, initrd, disk, case, phase, log, timeout, engine="rust", fixture
         "-drive", f"file={disk},format=raw,if=none,id=data,cache=none,aio=threads",
         "-device", "virtio-blk-pci,drive=data",
     ]
+    if second is not None:
+        args.extend(["-drive", f"file={second},format=raw,if=none,id=target,cache=none,aio=threads",
+                     "-device", "virtio-blk-pci,drive=target"])
     with log.open("wb") as transcript, subprocess.Popen(
             args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT) as vm, selectors.DefaultSelector() as selector:
@@ -88,29 +111,41 @@ def main():
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--engine", choices=("rust",), default="rust")
     parser.add_argument("--fixture", choices=("file", "tree"), action="append")
-    parser.add_argument("--case", choices=CASES + PERSONAL_CASES, action="append")
+    parser.add_argument("--case", choices=CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES, action="append")
     args = parser.parse_args()
     args.logs.mkdir(parents=True, exist_ok=True)
-    cases = args.case or (CASES + PERSONAL_CASES)
+    cases = args.case or (CASES + PERSONAL_CASES + ARCHIVE_CASES + RETAINED_CASES)
     fixtures = args.fixture or ("file", "tree")
+    total = 0
     for fixture in fixtures:
       for case in cases:
+        if case in RETAINED_CASES and fixture != "file":
+            if args.case:
+                parser.error("retained cases require file fixture")
+            continue
         with tempfile.TemporaryDirectory(prefix="tt-crash-") as temp:
             disk = Path(temp) / "disposable.raw"
             with disk.open("xb") as f:
                 f.truncate(256 * 1024 * 1024)
             subprocess.run(["mkfs.ext4", "-F", "-q", "-E",
                             "lazy_itable_init=0,lazy_journal_init=0", str(disk)], check=True)
+            second = None
+            if case in RETAINED_CASES:
+                second = Path(temp) / "second.raw"
+                with second.open("xb") as f:
+                    f.truncate(256 * 1024 * 1024)
+                subprocess.run(["mkfs.ext4", "-F", "-q", "-E",
+                                "lazy_itable_init=0,lazy_journal_init=0", str(second)], check=True)
             for phase in ("execute", "verify"):
                 log = args.logs / f"{fixture}-{case}-{phase}.log"
                 try:
                     boot(args.kernel.resolve(), args.initrd.resolve(), disk, case,
-                         phase, log, args.timeout, args.engine, fixture)
+                         phase, log, args.timeout, args.engine, fixture, second)
                 except BaseException:
                     if log.exists():
                         print(log.read_bytes()[-24000:].decode(errors="replace"), flush=True)
                     raise
-    total = len(fixtures) * len(cases)
+            total += 1
     print(f"VM crash/reboot checks passed: {total}/{total} (engine={args.engine})", flush=True)
 
 

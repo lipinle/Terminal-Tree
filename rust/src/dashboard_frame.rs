@@ -15,6 +15,9 @@ pub struct FrameCache {
     rows: Option<(u16, u16, Color, Vec<Vec<u8>>)>,
 }
 impl FrameCache {
+    pub fn dimensions(&self) -> Option<(u16, u16)> {
+        self.last.as_ref().map(|(w, h, _)| (*w, *h))
+    }
     pub fn invalidate(&mut self) {
         self.last = None;
         #[cfg(target_os = "linux")]

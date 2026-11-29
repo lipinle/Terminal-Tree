@@ -1,0 +1,28 @@
+# Standard 3.1 release acceptance
+
+Candidate validation, not a claim of certification. Keep 3.0.0 as the stable release until all applicable checks pass and release publication is explicitly approved.
+
+| Gate | Evidence and scope |
+| --- | --- |
+| Input parity | Command registry, native/portable PTY tests, real GNOME Terminal smoke in Xvfb. Audit every menu action independently using mouse, shortcut and arrows + Enter/Esc; raw foreground PTY applications are outside this guarantee. |
+| Security | Review scoped and personal path policy, journal identity, symlink and mount boundaries, no-replace publishing, modified/repeated input, external-tool trust and installer ownership. Existing tests are necessary but not a comprehensive independent audit. |
+| Recovery | Preserve the 52 existing virtual cuts; add 18 archive cuts (file/tree) and 7 retained-move cuts across two separate ext4 disks. Require original archive or source evidence, verified destination, journal state and unrelated sentinels after abrupt QEMU death and reboot. |
+| Linux Mint | Manual native Cinnamon/X11 test on a supported Mint machine; Xvfb/Ubuntu is not a substitute. Use disposable files, never a production journal. |
+| Installation | Existing manifest, refusal, side-by-side update and uninstall tests; verify stable archive and preserve it while testing the new installation. Roll back by invoking the old executable; do not overwrite old files or automatically migrate existing settings. |
+| Documentation | Main source instructions and explicit boundaries, no obsolete branch checkout. |
+| CI | Run development, code quality, compatibility, native, crash and desktop workflows for the same candidate SHA. All 21 required jobs must pass; no release from an alpha version. |
+
+## Manual Linux Mint checklist
+
+1. Record Mint, kernel, filesystem, terminal and executable versions. Keep the working 3.0.0 installation and an independent backup.
+2. Build with native-ops and install into a fresh private directory. Launch with a separate TT_APP_CONFIG_DIR and a disposable workspace.
+3. Independently navigate, filter, sort, mark, copy, rename, move, trash and restore test files by mouse, shortcuts and arrows/Enter/Esc. Cancel each destructive review once. Verify source/destination bytes and unrelated sentinel.
+4. Resize terminal, use dialogs, switch focus and exercise the guided terminal. Verify external GUI opening remains explicit; test raw Bash separately. Check Thai and long/raw filenames.
+5. Test no helper, optional preview fallback, and shell integration. Exit and check the shell and old installation remain unchanged.
+6. Switch back to the old binary without deleting it; uninstall only the new managed installation and verify the old binary, settings and sentinel still exist.
+
+## Release process
+
+Push the candidate to a release-candidate/* branch. Review every required workflow on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
+
+Keep optional graphics source-only until the separate redistribution audit. Never interpret a passing test matrix as a guarantee against arbitrary concurrent same-user processes or hardware failure. Do not publish solely because a workflow completed.

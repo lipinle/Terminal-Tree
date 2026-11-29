@@ -785,8 +785,24 @@ fn browse_with_layout(
         };
         let result = match event {
             Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
-                if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+                if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('c') {
                     break;
+                }
+                if key.modifiers != KeyModifiers::NONE
+                    && !(key.modifiers == KeyModifiers::SHIFT
+                        && matches!(key.code, KeyCode::Char(_)))
+                    && !(key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('p'))
+                {
+                    continue;
+                }
+                if key.kind == KeyEventKind::Repeat
+                    && !searching
+                    && !matches!(
+                        key.code,
+                        KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+                    )
+                {
+                    continue;
                 }
                 if searching {
                     match key.code {
