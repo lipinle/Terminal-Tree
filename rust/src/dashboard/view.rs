@@ -69,6 +69,29 @@ pub(super) fn draw_reset_button(
     Ok(())
 }
 
+/// A separate search field and result indicator, bounded to its own pane.
+pub(super) fn filter_bar(query: &str, count: usize, editing: bool, width: u16) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let width = usize::from(width);
+    let status = if editing {
+        format!("Editing | {count} matches")
+    } else if count == 0 {
+        "No matches".into()
+    } else {
+        format!("{count} matches")
+    };
+    let query = terminal_tree::display_name(std::ffi::OsStr::new(query));
+    let label = format!("Search: {query}");
+    if width < status.width() + 12 {
+        return crate::clip(&format!("{status} | {label}"), width);
+    }
+    let field = width - status.width() - 3;
+    format!(
+        "{} | {status}",
+        super::file_rows::pad_cell(&label, field)
+    )
+}
+
 pub(super) fn preview_hit_row(height: u16, row: u16) -> bool {
     height >= 8 && row >= 3 && row < height.saturating_sub(3)
 }
@@ -88,6 +111,44 @@ pub(super) fn toolbar_hit(width: u16, column: u16) -> Option<usize> {
         x = end + 1;
     }
     None
+}
+
+pub(super) fn center_cell(text: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let text = crate::clip(text, width);
+    let remaining = width.saturating_sub(text.width());
+    format!(
+        "{}{text}{}",
+        " ".repeat(remaining / 2),
+        " ".repeat(remaining - remaining / 2)
+    )
+}
+
+/// Wrap at character boundaries without changing the escaped filename.
+pub(super) fn grid_name_lines(name: &str, width: usize, rows: usize) -> Vec<String> {
+    use unicode_width::UnicodeWidthStr;
+    let mut rest = name;
+    let mut lines = Vec::new();
+    if width == 0 {
+        return lines;
+    }
+    for row in 0..rows {
+        if rest.is_empty() {
+            break;
+        }
+        let mut line = crate::clip(rest, width);
+        if row + 1 == rows && line.len() < rest.len() {
+            line = crate::clip(rest, width.saturating_sub(1));
+            line.push('…');
+        } else if line.is_empty() {
+            break;
+        } else {
+            rest = &rest[line.len()..];
+        }
+        debug_assert!(line.width() <= width);
+        lines.push(line);
+    }
+    lines
 }
 
 #[derive(Clone, Copy)]

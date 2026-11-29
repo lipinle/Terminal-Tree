@@ -107,7 +107,12 @@ impl State {
             layout.sidebar = self.prefs.sidebar_width.min(layout.width / 3);
         }
         if layout.preview > 0 {
-            layout.preview = percent(layout.width, self.prefs.preview_percent);
+            let requested = percent(layout.width, self.prefs.preview_percent);
+            let available = layout.width.saturating_sub(layout.first()).saturating_sub(25);
+            layout.preview = requested.min(available);
+            if layout.preview < 18 {
+                layout.preview = 0;
+            }
         }
         layout
     }
@@ -134,7 +139,9 @@ impl State {
                 .iter()
                 .map(|&d| format!("{}: {}", d.label(), d.value(&mut self.prefs)))
                 .collect();
-            let Some(index) = crate::settings_ui::choose("Resize panels", &labels, &[], &mut selected)? else {
+            let Some(index) =
+                crate::settings_ui::choose("Resize panels", &labels, &[], &mut selected)?
+            else {
                 return Ok(());
             };
             let divider = dividers[index];

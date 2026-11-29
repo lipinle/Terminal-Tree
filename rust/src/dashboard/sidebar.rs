@@ -41,7 +41,7 @@ impl State {
     }
 
     pub(super) fn refresh_places(&mut self) {
-        let mut places = vec![("PLACES".into(), None)];
+        let mut places = vec![("MY COMPUTER".into(), None)];
         if let Some(home) = crate::platform::home_dir() {
             places.push(("Home".into(), Some(home.clone())));
             for name in [
@@ -68,10 +68,19 @@ impl State {
                 places.push(("Trash".into(), Some(trash)));
             }
         }
-        places.push(("DEVICES".into(), None));
         if let Ok(root) = crate::platform::filesystem_root() {
             places.push(("File System".into(), Some(root)));
         }
+        places.push(("BOOKMARKS".into(), None));
+        for p in &self.bookmarks {
+            places.push((
+                p.file_name()
+                    .map(display_name)
+                    .unwrap_or_else(|| display_name(p.as_os_str())),
+                Some(p.clone()),
+            ));
+        }
+        places.push(("DEVICES".into(), None));
         #[cfg(target_os = "linux")]
         if let Ok(paths) = std::fs::read("/proc/self/mountinfo")
             .and_then(|bytes| crate::places::media_mounts(&bytes))
@@ -83,15 +92,6 @@ impl State {
                     .unwrap_or_else(|| display_name(p.as_os_str()));
                 places.push((label, Some(p)));
             }
-        }
-        places.push(("BOOKMARKS".into(), None));
-        for p in &self.bookmarks {
-            places.push((
-                p.file_name()
-                    .map(display_name)
-                    .unwrap_or_else(|| display_name(p.as_os_str())),
-                Some(p.clone()),
-            ));
         }
         self.places = places;
         self.side_cursor = self.side_cursor.min(self.places.len().saturating_sub(1));

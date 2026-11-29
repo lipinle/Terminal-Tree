@@ -346,11 +346,12 @@ impl State {
                     l.width
                 };
                 if mouse.column < path_width {
-                    let nav = if path_width.saturating_sub(1) >= 52 {
-                        12
+                    let available = if self.prefs.toolbar && toolbar_start(l.width).is_some() {
+                        path_width.saturating_sub(1)
                     } else {
-                        0
+                        path_width
                     };
+                    let nav = if available >= 52 { 12 } else { 0 };
                     if mouse.column < nav {
                         let key = match mouse.column / 4 {
                             0 => KeyCode::Char('['),
@@ -362,7 +363,7 @@ impl State {
                     if let Some(target) = breadcrumb_hit(
                         &model.directory,
                         mouse.column - nav,
-                        path_width.saturating_sub(nav),
+                        available.saturating_sub(nav),
                     ) {
                         if target != model.directory {
                             model.go(target)?;
@@ -615,7 +616,26 @@ impl State {
                 }
             }
         }
+        if !model.query.is_empty() {
+            if let Event::Mouse(mouse) = &event {
+                let filter_hit = h >= 8
+                    && (if self.dual {
+                        mouse.row == 1 && mouse.column < l.width
+                    } else {
+                        mouse.row == 3 && (l.first()..l.end()).contains(&mouse.column)
+                    });
+                if filter_hit && crate::dialog_controls::plain_click(mouse) {
+                    self.expanded_tree = None;
+                    self.side_focus = false;
+                    return Ok(Some(Event::Key(KeyEvent::new(
+                        KeyCode::Char('/'),
+                        KeyModifiers::NONE,
+                    ))));
+                }
+            }
+        }
         if !self.dual
+            && model.query.is_empty()
             && self.expanded_tree.is_none()
             && (self.view == View::List || (self.view == View::Tree && l.end() - l.first() >= 48))
         {
@@ -923,7 +943,10 @@ impl State {
             if let Some((i, _)) = MENUS
                 .iter()
                 .enumerate()
-                .find(|(_, (name, x))| mouse.column >= *x && mouse.column < *x + name.len() as u16)
+                .find(|(_, (name, x))| {
+                    let end = *x + name.len() as u16;
+                    end <= l.width && mouse.column >= *x && mouse.column < end
+                })
             {
                 self.side_focus = false;
                 let Some(selected) = self.menu(Some(i), writable)? else {

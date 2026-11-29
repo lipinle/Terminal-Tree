@@ -5,7 +5,7 @@ use super::file_rows::{
 };
 use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
-use super::view::{draw_reset_button, draw_toolbar, Cells, View};
+use super::view::{draw_reset_button, draw_toolbar, filter_bar, Cells, View};
 use super::{DrawStatus, State};
 #[cfg(feature = "native-ops")]
 use crossterm::style::Color;
@@ -177,11 +177,12 @@ impl State {
             "Dual Pane | Active: {side} | [{} / {mode}]",
             crate::edition::NAME
         );
-        queue!(
-            out,
-            MoveTo(0, 1),
-            Print(crate::clip(&header, usize::from(width)))
-        )?;
+        let header = if searching || !model.query.is_empty() {
+            filter_bar(&model.query, model.entries.len(), searching, width)
+        } else {
+            crate::clip(&header, usize::from(width))
+        };
+        queue!(out, MoveTo(0, 1), Print(header))?;
         self.draw_tabs(&mut out, model, width)?;
         let cap = usize::from(h - 7);
         if width >= 54 {
@@ -283,20 +284,13 @@ impl State {
         } else {
             format!("Safety: {safety}")
         };
-        let detail = if searching || !model.query.is_empty() {
-            format!(
-                "Filter: {} | {message}",
-                display_name(std::ffi::OsStr::new(&model.query))
-            )
-        } else {
-            message.to_owned()
-        };
+        let detail = message;
         queue!(
             out,
             MoveTo(0, h - 3),
             Print(crate::clip(&status, usize::from(width))),
             MoveTo(0, h - 2),
-            Print(crate::clip(&detail, usize::from(width))),
+            Print(crate::clip(detail, usize::from(width))),
             MoveTo(0, h - 1),
             Print(crate::clip(
                 self.controls(searching, writable, width),
@@ -417,9 +411,9 @@ impl State {
                 MoveTo(0, 3),
                 SetForegroundColor(self.prefs.accent),
                 Print(if self.side_focus {
-                    "Places *"
+                    "Navigation *"
                 } else {
-                    "Places"
+                    "Navigation"
                 }),
                 SetForegroundColor(self.prefs.foreground),
                 SetBackgroundColor(self.prefs.background)
@@ -430,7 +424,15 @@ impl State {
             MoveTo(l.first(), 3),
             SetForegroundColor(self.prefs.accent),
             Print(
-                if self.view == View::List || (self.view == View::Tree && l.end() - l.first() >= 48)
+                if searching || !model.query.is_empty() {
+                    filter_bar(
+                        &model.query,
+                        model.entries.len(),
+                        searching,
+                        l.end() - l.first(),
+                    )
+                } else if self.view == View::List
+                    || (self.view == View::Tree && l.end() - l.first() >= 48)
                 {
                     list_heading(
                         model.order,
@@ -512,7 +514,12 @@ impl State {
             String::new()
         };
         let status = if self.prefs.status_details {
-            format!("Clipboard: {clipboard} files | Marked: {marked_count} | Tasks: {} | Safety: {safety} | {} | {} View | Zoom {} | {disk}",self.task_label(),model.entries.len(),self.view.name(),self.zoom)
+            format!(
+                "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | {mode} / {safety} | {disk} | Marked: {marked_count}",
+                model.entries.len(),
+                self.view.name(),
+                self.zoom
+            )
         } else {
             format!(
                 "Safety: {safety} | {} View | Zoom {}",
@@ -522,17 +529,10 @@ impl State {
         };
         let detail = if self.expanded_tree.is_some() {
             "Expanded tree: Right expand / Left collapse / Enter open / Esc back".to_owned()
-        } else if searching || !model.query.is_empty() {
-            format!(
-                "Search: {} | {message}",
-                display_name(std::ffi::OsStr::new(&model.query))
-            )
+        } else if self.task_label() != "idle" && message.is_empty() {
+            self.task_label().to_owned()
         } else {
-            format!(
-                "[{} / {mode}] Icons: {} | {message}",
-                crate::edition::NAME,
-                self.icons.name()
-            )
+            message.to_owned()
         };
         queue!(
             out,
@@ -624,7 +624,11 @@ impl State {
                 if let Some((label, path)) = self.places.get(self.side_top + row) {
                     queue!(out, MoveTo(0, y))?;
                     if path.is_none() {
-                        queue!(out, SetForegroundColor(self.prefs.accent))?;
+                        queue!(
+                            out,
+                            SetForegroundColor(self.prefs.accent),
+                            SetAttribute(Attribute::Bold)
+                        )?;
                     } else if (self.side_focus && self.side_top + row == self.side_cursor)
                         || path.as_ref() == Some(&model.directory)
                     {
@@ -657,6 +661,7 @@ impl State {
                     queue!(
                         out,
                         Print(pad_cell(&text, usize::from(l.sidebar))),
+                        SetAttribute(Attribute::Reset),
                         SetForegroundColor(self.prefs.foreground),
                         SetBackgroundColor(self.prefs.background)
                     )?;
@@ -776,19 +781,32 @@ impl State {
             )?;
             if self.view == View::Grid {
                 let mark = if marked(&e.path) { "[x] " } else { "" };
-                queue!(
-                    out,
-                    Print(crate::clip(
-                        &format!("{mark}{glyph}"),
-                        usize::from(cells.width)
-                    ))
-                )?;
-                if y + 1 < h - 3 {
+                let width = usize::from(cells.width.saturating_sub(1));
+                let rows = cells.stride.min(usize::from(h - 3 - y));
+                if rows <= 1 {
                     queue!(
                         out,
-                        MoveTo(x, y + 1),
-                        Print(crate::clip(&e.name, usize::from(cells.width)))
+                        Print(super::view::center_cell(
+                            &format!("{mark}{glyph} {}", e.name),
+                            width
+                        ))
                     )?;
+                } else {
+                    queue!(
+                        out,
+                        Print(super::view::center_cell(&format!("{mark}{glyph}"), width)),
+                        SetForegroundColor(self.prefs.foreground)
+                    )?;
+                    for (line, text) in super::view::grid_name_lines(&e.name, width, rows - 1)
+                        .iter()
+                        .enumerate()
+                    {
+                        queue!(
+                            out,
+                            MoveTo(x, y + 1 + line as u16),
+                            Print(super::view::center_cell(text, width))
+                        )?;
+                    }
                 }
             } else {
                 let text = if let Some(depth) = tree_depth {
