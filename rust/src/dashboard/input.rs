@@ -472,7 +472,7 @@ impl State {
                     return Ok(None);
                 }
                 #[cfg(feature = "native-ops")]
-                if k.code == KeyCode::Char('t') && k.modifiers == KeyModifiers::ALT {
+                if k.code == KeyCode::Char('y') && k.modifiers == KeyModifiers::CONTROL {
                     crate::platform::open_terminal_tab(&model.directory)?;
                     return Ok(None);
                 }

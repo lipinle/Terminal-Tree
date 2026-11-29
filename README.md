@@ -35,7 +35,7 @@ The Rust edition is the actively developed product; legacy Python editions are h
 
 Session and application preferences can be saved through Settings.
 
-Image/PDF previews require optional helpers. Terminal Tree is a file manager, not a terminal emulator. Use the Terminal button, Tools / Open GNOME Terminal tab, or Alt+T to request a separate GNOME Terminal tab in the current directory. GNOME Terminal selects the target window; its own Ctrl+Shift+T shortcut remains available.
+Image/PDF previews require optional helpers. Terminal Tree is a file manager, not a terminal emulator. Use the Terminal button, Tools / Open GNOME Terminal tab, or Ctrl+Y to request a separate GNOME Terminal tab in the current directory. GNOME Terminal selects the target window; its own Ctrl+Shift+T shortcut remains available.
 
 <a id="system-requirements"></a>
 
@@ -200,7 +200,7 @@ Standard retains verified, synced, no-replace transfers and original retention f
 | Ctrl+C / X / V | Copy / cut / paste in writable mode |
 | F9 | Toggle preview panel |
 | Alt+P | Switch Auto / Info / Hex preview |
-| Alt+T | Open an external GNOME Terminal tab in the current directory |
+| Ctrl+Y | Open an external GNOME Terminal tab in the current directory |
 | Alt+V | Open expanded visual preview |
 | F10 / Shift+F10 | Menu / context menu |
 | Ctrl+O / Ctrl+R | Focus panel / resize panels |

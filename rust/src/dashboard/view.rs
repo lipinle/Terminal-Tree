@@ -178,3 +178,17 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, feature = "native-ops"))]
+mod terminal_tab_tests {
+    use super::*;
+
+    #[test]
+    fn external_tab_button_only_accepts_visible_cells() {
+        let end = TERMINAL_TAB_X + TERMINAL_TAB_LABEL.len() as u16;
+        assert!(!terminal_tab_hit(end - 1, TERMINAL_TAB_X));
+        assert!(terminal_tab_hit(end, TERMINAL_TAB_X));
+        assert!(terminal_tab_hit(end, end - 1));
+        assert!(!terminal_tab_hit(end, end));
+    }
+}

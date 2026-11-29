@@ -14,7 +14,7 @@ def run(*args):
     return subprocess.check_output(args, text=True, timeout=10).strip()
 
 
-def terminal_nodes():
+def accessible_nodes(role):
     pending = [pyatspi.Registry.getDesktop(0)]
     visited = 0
     while pending and visited < 5000:
@@ -22,10 +22,18 @@ def terminal_nodes():
         visited += 1
         if node is None:
             continue
-        if node.getRole() == pyatspi.ROLE_TERMINAL:
+        if node.getRole() == role:
             yield node
         count = max(0, min(node.childCount, 5000 - visited - len(pending)))
         pending.extend(node.getChildAtIndex(i) for i in reversed(range(count)))
+
+
+def terminal_nodes():
+    return accessible_nodes(pyatspi.ROLE_TERMINAL)
+
+
+def tab_count():
+    return sum(1 for _ in accessible_nodes(pyatspi.ROLE_PAGE_TAB))
 
 
 def wait_text(marker, timeout=20):
@@ -98,24 +106,39 @@ def main():
             for route in ("shortcut", "mouse"):
                 text, value = wait_text("[>_ Terminal]")
                 if route == "shortcut":
-                    run("xdotool", "key", "alt+t")
+                    run("xdotool", "key", "ctrl+y")
                 else:
                     index = value.rfind("[>_ Terminal]") + 4
                     x, y, width, height = text.getCharacterExtents(index, pyatspi.DESKTOP_COORDS)
                     assert width > 0 and height > 0
                     run("xdotool", "mousemove", str(x + width // 2), str(y + height // 2), "click", "1")
-                # Wait for a real second terminal before typing anything.
+                # Wait for an accessible tab bar before sending text. A new
+                # terminal may hide the original terminal accessibility node.
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
-                    if len(list(terminal_nodes())) >= 2:
-                        break
+                    try:
+                        if tab_count() >= 2:
+                            break
+                    except Exception:
+                        pass
                     time.sleep(0.1)
                 else:
                     raise TimeoutError("external GNOME Terminal tab not observed")
+                assert run("xdotool", "getactivewindow") == window
                 run("xdotool", "type", "--clearmodifiers", "printf 'TT_TAB_CWD:%s\\n' \"$PWD\"")
                 run("xdotool", "key", "Return")
                 wait_text("TT_TAB_CWD:" + str(fixture))
                 run("xdotool", "key", "ctrl+shift+w")
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    try:
+                        if tab_count() < 2:
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(0.1)
+                else:
+                    raise TimeoutError("external tab did not close")
                 wait_text("[>_ Terminal]")
                 assert dashboard.poll() is None
             run("xdotool", "key", "q")
