@@ -71,7 +71,7 @@ fn make(c:&RustConnection,root:Window,parent:Window,rect:Rect,w:u16,h:u16,rgb:&[
     for y in (0..usize::from(h)).step_by(rows_per){
         let rows=rows_per.min(usize::from(h)-y);
         let mut data=Vec::with_capacity(rows*stride);
-        for p in rgb[y*usize::from(w)*3..(y+rows)*usize::from(w)*3].chunks_exact(3){
+        for p in rgb[y*usize::from(w)*3..(y+rows)*usize::from(w)*3].as_chunks::<3>().0{
             let alpha=if g.depth==32{255}else{0};
             if little{data.extend([p[2],p[1],p[0],alpha]);}else{data.extend([alpha,p[0],p[1],p[2]]);}
         }

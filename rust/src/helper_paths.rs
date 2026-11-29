@@ -64,8 +64,11 @@ mod tests {
         }
         let _cleanup = Cleanup(cleanup);
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-        let bin = dir.join(".local/bin");
+        let local_dir = dir.join(".local");
+        let bin = local_dir.join("bin");
         fs::create_dir_all(&bin).unwrap();
+        fs::set_permissions(&local_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
         let p = bin.join("tt-visual-preview");
         fs::write(&p, b"fixture").unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).unwrap();
