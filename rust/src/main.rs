@@ -367,17 +367,18 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
     }
 }
 fn choose(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
-    choose_with_navigation(title, lines, false)
+    choose_with_navigation(title, lines, false, false)
 }
 
 fn choose_menu(title: &str, lines: &[String]) -> io::Result<Option<usize>> {
-    choose_with_navigation(title, lines, true)
+    choose_with_navigation(title, lines, true, true)
 }
 
 fn choose_with_navigation(
     title: &str,
     lines: &[String],
     arrow_select: bool,
+    full_label: bool,
 ) -> io::Result<Option<usize>> {
     let footer = if arrow_select {
         "[Back] [Up] [Down] | Up/Down | Enter/Right select | Esc/Left back"
@@ -442,7 +443,7 @@ fn choose_with_navigation(
                 {
                     let index = top + usize::from(mouse.row - 1);
                     if let Some(label) = lines.get(index) {
-                        if dialog_controls::choice_visible(label, width, h, arrow_select) {
+                        if dialog_controls::choice_visible(label, width, h, full_label) {
                             return Ok(Some(index));
                         }
                     }
@@ -463,7 +464,7 @@ fn choose_with_navigation(
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
                 KeyCode::Right | KeyCode::Enter if k.kind == KeyEventKind::Press => {
                     if (k.code == KeyCode::Enter || arrow_select)
-                        && dialog_controls::choice_visible(&lines[selected], width, h, arrow_select)
+                        && dialog_controls::choice_visible(&lines[selected], width, h, full_label)
                     {
                         return Ok(Some(selected));
                     }
@@ -496,7 +497,7 @@ fn actions_menu(w: &mut workspace::Workspace, model: &mut Model) -> io::Result<O
         ('O', "Recover verified retained copy to new path"),
     ];
     let labels: Vec<_> = actions.iter().map(|(_, label)| label.to_string()).collect();
-    if let Some(i) = choose("Actions - writes require review", &labels)? {
+    if let Some(i) = choose_with_navigation("Actions - writes require review", &labels, false, true)? {
         w.operate(actions[i].0, model).map(Some)
     } else {
         Ok(None)
