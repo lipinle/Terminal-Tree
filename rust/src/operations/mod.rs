@@ -143,12 +143,6 @@ fn no_conflict(path: &Path) -> io::Result<()> {
         )),
     }
 }
-fn same_parent(path: &Path, f: &File) -> io::Result<()> {
-    require(
-        dir_id(&open_dir(path)?)? == dir_id(f)?,
-        "parent directory changed",
-    )
-}
 // Reject malformed mount tables rather than trusting a partial decode.
 fn reject_mounts(path: &Path) -> io::Result<()> {
     reject_mounts_in(path, &fs::read("/proc/self/mountinfo")?)

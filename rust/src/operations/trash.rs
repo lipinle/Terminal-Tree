@@ -1,8 +1,7 @@
-//! Experimental home Trash adapter for an explicit workspace.
-//! GIO controls trash placement; it is not a guarantee of power-loss durability.
+//! Native same-filesystem Trash for personal mode and explicit workspaces.
 use super::{
-    dir_id, fail, fd_path, identity, no_conflict, open_dir, reject_mounts, require, same_parent,
-    unique, Destination, Engine, Identity, Review, Snapshot, Transfer,
+    dir_id, fail, fd_path, identity, no_conflict, open_dir, reject_mounts, require, unique,
+    Destination, Engine, Identity, Review, Snapshot, Transfer,
 };
 use rustix::fs::{self as rx, AtFlags, Mode, OFlags};
 use std::ffi::OsString;
@@ -11,13 +10,14 @@ use std::io::{self, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 pub struct Trash<'a> {
     engine: &'a Engine,
     data_home: PathBuf,
     root: PathBuf,
     pinned: Option<(File, File, File)>,
+    workspace_data: Option<(u64, u64)>,
 }
 #[derive(Debug)]
 pub struct RestoreReview {
@@ -267,6 +267,7 @@ impl<'a> Trash<'a> {
                 data_home: data_home.to_path_buf(),
                 root,
                 pinned: Some(pinned),
+                workspace_data: None,
             });
         }
         require(
@@ -275,8 +276,15 @@ impl<'a> Trash<'a> {
         )?;
         let data_home = data_home.canonicalize()?;
         require(
-            data_home.starts_with(&engine.root),
-            "Trash outside experimental workspace",
+            data_home != engine.root && data_home.starts_with(&engine.root),
+            "Trash outside explicit workspace",
+        )?;
+        let data = engine.parent_for(&data_home.join("Trash"))?;
+        let metadata = data.metadata()?;
+        require(
+            metadata.uid() == rustix::process::getuid().as_raw()
+                && metadata.mode() & 0o022 == 0,
+            "owned workspace data directory required",
         )?;
         let root = data_home.join("Trash");
         if let Ok(m) = fs::symlink_metadata(&root) {
@@ -287,6 +295,7 @@ impl<'a> Trash<'a> {
             data_home,
             root,
             pinned: None,
+            workspace_data: Some(dir_id(&data)?),
         })
     }
     fn private_dir(&self, name: &str) -> io::Result<File> {
@@ -315,19 +324,68 @@ impl<'a> Trash<'a> {
             self.workspace_dir(name)
         }
     }
+    fn workspace_data_dir(&self) -> io::Result<File> {
+        let data = self.engine.parent_for(&self.root)?;
+        let m = data.metadata()?;
+        require(
+            Some(dir_id(&data)?) == self.workspace_data
+                && m.uid() == rustix::process::getuid().as_raw()
+                && m.mode() & 0o022 == 0,
+            "workspace Trash data directory replaced or not owned",
+        )?;
+        Ok(data)
+    }
+
     fn workspace_dir(&self, name: &str) -> io::Result<File> {
-        require(
-            self.root.canonicalize()? == self.root,
-            "Trash root redirected",
-        )?;
-        let path = self.root.join(name);
-        let f = open_dir(&path)?;
-        let m = f.metadata()?;
-        require(
-            m.uid() == rustix::process::getuid().as_raw() && m.mode() & 0o077 == 0,
-            "private owned Trash directory required",
-        )?;
+        self.workspace_data_dir()?;
+        let root = self.engine.parent_for(&self.root.join(name))?;
+        let f = self.engine.parent_for(&self.root.join(name).join("entry"))?;
+        for dir in [&root, &f] {
+            let m = dir.metadata()?;
+            require(
+                m.uid() == rustix::process::getuid().as_raw() && m.mode() & 0o077 == 0,
+                "private owned Trash directory required",
+            )?;
+        }
+        self.workspace_data_dir()?;
         Ok(f)
+    }
+
+    fn ensure_workspace_trash(&self) -> io::Result<()> {
+        let data = self.workspace_data_dir()?;
+        self.engine.check_journal()?;
+        let private_child = |parent: &File, name: &str| -> io::Result<File> {
+            match rx::mkdirat(parent, name, Mode::from_bits_truncate(0o700)) {
+                Ok(()) => parent.sync_all()?,
+                Err(e) if e == rustix::io::Errno::EXIST => (),
+                Err(e) => return Err(e.into()),
+            }
+            let dir: File = rx::openat(
+                parent,
+                name,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?
+            .into();
+            let m = dir.metadata()?;
+            require(
+                m.uid() == rustix::process::getuid().as_raw()
+                    && m.mode() & 0o077 == 0
+                    && super::policy::mount_id(&dir)? == super::policy::mount_id(parent)?,
+                "private same-mount Trash directory required",
+            )?;
+            dir.sync_all()?;
+            Ok(dir)
+        };
+        let root = private_child(&data, "Trash")?;
+        for name in ["files", "info"] {
+            let dir = private_child(&root, name)?;
+            require(
+                dir_id(&self.workspace_dir(name)?)? == dir_id(&dir)?,
+                "workspace Trash directory replaced",
+            )?;
+        }
+        Ok(())
     }
     fn review_item(&self, path: &Path) -> io::Result<Review> {
         if self.pinned.is_none() {
@@ -383,12 +441,12 @@ impl<'a> Trash<'a> {
         )?;
         Ok(parent)
     }
-    fn send_personal(
+    fn send_native(
         &self,
         item: &Review,
         checkpoint: &mut dyn FnMut(&str) -> io::Result<()>,
     ) -> io::Result<()> {
-        // Native same-filesystem move, not GIO: persist the recovery record
+        // Persist the recovery record
         // and freedesktop metadata before publishing the data in Trash.
         let parent = self.engine.check(item)?;
         let files = self.private_dir("files")?;
@@ -400,7 +458,7 @@ impl<'a> Trash<'a> {
         );
         require(
             fs::symlink_metadata(&source)?.dev() == files.metadata()?.dev(),
-            "cross-device Trash refused; use Python for external Trash",
+            "cross-device Trash refused",
         )?;
         let id = unique()?;
         let mut name = item
@@ -548,6 +606,10 @@ impl<'a> Trash<'a> {
                 !item.path.starts_with(&self.data_home) && !self.data_home.starts_with(&item.path),
                 "managed Trash location protected",
             )?;
+            require(
+                item.identity.0 == self.workspace_data_dir()?.metadata()?.dev(),
+                "cross-device Trash refused",
+            )?;
         }
         Ok(())
     }
@@ -599,50 +661,11 @@ impl<'a> Trash<'a> {
         item: &Review,
         checkpoint: &mut dyn FnMut(&str) -> io::Result<()>,
     ) -> io::Result<()> {
-        if self.pinned.is_some() {
-            return self.send_personal(item, checkpoint);
+        self.validate_send(item)?;
+        if self.pinned.is_none() {
+            self.ensure_workspace_trash()?;
         }
-
-        require(
-            !item.path.starts_with(&self.data_home) && !self.data_home.starts_with(&item.path),
-            "managed Trash location protected",
-        )?;
-        let parent = self.engine.check(item)?;
-        let id = unique()?;
-        self.engine
-            .log(&id, "gio-trash", Some(&item.path), None, None)?;
-        self.engine.check(item)?;
-        checkpoint("trash-commit")?;
-        self.engine.check_journal()?;
-        self.engine.check(item)?;
-        self.engine.check_parent(&item.path, &parent)?;
-        let status = Command::new("/usr/bin/gio")
-            .arg("trash")
-            .arg("--")
-            .arg(&item.path)
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("LC_ALL", "C")
-            .env("GIO_USE_VFS", "local")
-            .env("XDG_DATA_HOME", &self.data_home)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?;
-        require(
-            status.success(),
-            "GIO trash failed; inspect pending journal",
-        )?;
-        // GIO owns destination selection. No permanent-delete fallback.
-        no_conflict(&item.path)?;
-        same_parent(
-            item.path
-                .parent()
-                .ok_or_else(|| io::Error::other("Trash item has no parent"))?,
-            &parent,
-        )?;
-        parent.sync_all()?;
-        self.engine.complete(&id)
+        self.send_native(item, checkpoint)
     }
     pub fn review_restore(&self, path: &Path) -> io::Result<RestoreReview> {
         let files = self.private_dir("files")?;

@@ -104,7 +104,7 @@ const TOPICS: &[Topic] = &[
             ("R", "Restore selected or marked top-level Trash items to their original locations. Review and type yes."),
             ("D", "Permanently delete selected or marked top-level Trash items. Review and type DELETE exactly. Irreversible."),
             ("Example: restore", "Trash an item with d. Open the appropriate Trash/files directory using g (m / F4 may show home Trash). Select the item, press R, review and confirm."),
-            ("Workspace Trash", "Use the workspace's supplied data directory followed by Trash/files, not the real home Trash."),
+            ("Workspace Trash", "Native same-filesystem Trash under the workspace's supplied data directory. Private Trash/files and Trash/info are created on first use; never uses real home Trash."),
             ("Personal Trash", "Native home Trash must already exist with private permissions. Same-filesystem only."),
             ("Safety", "No fallback to permanent deletion if Trash fails. Restore refuses occupied destinations. A failed permanent deletion can be partial."),
         ],

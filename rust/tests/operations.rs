@@ -241,20 +241,68 @@ fn restore_refuses_changed_or_outside_metadata() {
     assert!(p.exists());
 }
 #[test]
-fn gio_trash_round_trip_in_private_workspace() {
+fn native_trash_round_trip_in_private_workspace() {
     use terminal_tree::operations::{RestoreOutcome, Trash};
     let f = Fixture::new();
     let e = f.engine();
     let (data, files, _) = trash_fixture(&f);
     let p = f.root.join("original");
-    fs::write(&p, b"gio fixture").unwrap();
+    fs::write(&p, b"native fixture").unwrap();
     let trash = Trash::new(&e, &data).unwrap();
     trash.send(&e.review(&p).unwrap()).unwrap();
     assert!(!p.exists());
     let entry = fs::read_dir(files).unwrap().next().unwrap().unwrap().path();
     let review = trash.review_restore(&entry).unwrap();
     assert_eq!(trash.restore(&review).unwrap(), RestoreOutcome::Restored);
-    assert_eq!(fs::read(&p).unwrap(), b"gio fixture");
+    assert_eq!(fs::read(&p).unwrap(), b"native fixture");
+}
+
+#[test]
+fn scoped_trash_initializes_private_dirs_and_rejects_redirected_data() {
+    use terminal_tree::operations::Trash;
+    let f = Fixture::new();
+    let e = f.engine();
+    let data = f.root.join("data");
+    fs::create_dir(&data).unwrap();
+    fs::set_permissions(&data, fs::Permissions::from_mode(0o700)).unwrap();
+    let source = f.root.join("source");
+    fs::write(&source, b"original").unwrap();
+    let review = e.review(&source).unwrap();
+    let trash = Trash::new(&e, &data).unwrap();
+    trash.validate_send(&review).unwrap();
+    assert!(!data.join("Trash").exists());
+    let outside = f.base.join("outside");
+    fs::create_dir(&outside).unwrap();
+    symlink(&outside, data.join("Trash")).unwrap();
+    assert!(trash.send(&review).is_err());
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    assert!(e.pending().unwrap().is_empty());
+    fs::remove_file(data.join("Trash")).unwrap();
+    trash.send(&review).unwrap();
+    assert!(!source.exists());
+    for name in ["Trash", "Trash/files", "Trash/info"] {
+        assert_eq!(
+            fs::metadata(data.join(name)).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+    let item = fs::read_dir(data.join("Trash/files"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(fs::read(&item).unwrap(), b"original");
+    trash.restore(&trash.review_restore(&item).unwrap()).unwrap();
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    let review = e.review(&source).unwrap();
+    fs::rename(&data, f.root.join("old-data")).unwrap();
+    fs::create_dir(&data).unwrap();
+    assert!(trash.send(&review).is_err());
+    assert_eq!(fs::read(&source).unwrap(), b"original");
+    assert!(!data.join("Trash").exists());
+    assert!(e.pending().unwrap().is_empty());
 }
 
 #[test]
