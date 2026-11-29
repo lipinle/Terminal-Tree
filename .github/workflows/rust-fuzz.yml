@@ -1,0 +1,29 @@
+name: Parser fuzz validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shell-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned fuzz tooling
+        run: |
+          rustup toolchain install nightly-2026-06-09 --profile minimal
+          cargo +stable install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz production shell parser
+        working-directory: rust
+        run: |
+          cargo +nightly-2026-06-09 fuzz run shell_screen -- -max_total_time=120 -max_len=4096 -timeout=10 -rss_limit_mb=2048 -dict=fuzz/shell_screen.dict
+      - name: Preserve failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shell-fuzz-failures
+          path: rust/fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
