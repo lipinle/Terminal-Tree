@@ -1643,10 +1643,7 @@ mod tests {
         let key = KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE);
         assert_eq!(
             state.handle_key_input(key, &mut model, l, true).unwrap(),
-            Some(Event::Key(KeyEvent::new(
-                KeyCode::F(6),
-                KeyModifiers::NONE
-            )))
+            Some(Event::Key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE)))
         );
         let key = KeyEvent::new(KeyCode::Char('D'), KeyModifiers::SHIFT);
         assert_eq!(

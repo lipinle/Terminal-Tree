@@ -257,10 +257,134 @@ def rename_and_keep_both_parity(binary):
     print("TT_RENAME_KEEP_BOTH_PARITY 12 successful/cancel checks across three input routes passed")
 
 
+def confirmation_text(route, word, entered, final):
+    """Type the confirmation using the requested route, not a bypass."""
+    if route == "shortcut":
+        return [(entered.encode() + b"\r", final)]
+    steps = [(b"\x1b[<0;109;26M" if route == "mouse" else b"\x1b[A",
+              b"Mouse keyboard")]
+    focus = 0
+
+    def activate(index, marker):
+        nonlocal focus
+        if route == "mouse":
+            col, row = 2 + (index % 13) * 9, 4 + index // 13
+            steps.append((f"\x1b[<0;{col};{row}M".encode(), marker))
+        else:
+            target = index + 4
+            delta = target - focus
+            direction = b"\x1b[C" if delta >= 0 else b"\x1b[D"
+            steps.append((direction * abs(delta) + b"\r", marker))
+            focus = target
+
+    if entered.isupper():
+        activate(1, b"[A]")
+    prefix = ""
+    for char in entered:
+        prefix += char
+        activate(13 + ord(char.lower()) - ord("a"), (prefix + "_").encode())
+    apply = b"\x1b[<0;2;3M" if route == "mouse" else b"\x1b[D" * focus + b"\r"
+    steps.append((apply, f"Type {word}: {entered}_".encode()))
+    steps.append((b"\x1b[<0;116;26M" if route == "mouse" else b"\r", final))
+    return steps
+
+
+def trash_restore_purge_parity(binary):
+    """Exercise destructive review and exact confirmation through each input route."""
+    actions = (
+        ("trash", b"\x1b[3~", 7, b"Move to Trash", "yes", b"Trashed"),
+        ("restore", b"R", 9, b"Restore item", "yes", b"Restored"),
+        ("purge", b"D", 13, b"PERMANENT DELETE", "DELETE", b"Deleted"),
+    )
+    for route in ("shortcut", "mouse", "arrow"):
+        for operation, key, index, title, word, success in actions:
+            for outcome in ("approve", "cancel", "wrong-word"):
+                with tempfile.TemporaryDirectory(prefix="tt-trash-parity-") as tmp:
+                    root = Path(tmp)
+                    work, journal = root / "work", root / "journal"
+                    work.mkdir(mode=0o700)
+                    journal.mkdir(mode=0o700)
+                    data = work / ".data"
+                    data.mkdir(mode=0o700)
+                    trash = data / "Trash"
+                    files, info = trash / "files", trash / "info"
+                    for directory in (trash, files, info):
+                        directory.mkdir(mode=0o700)
+                    source = work / "source"
+                    item = files / "source"
+                    metadata = info / "source.trashinfo"
+                    metadata_bytes = f"[Trash Info]\nPath={source}\n".encode()
+                    payload = b"reviewed payload"
+                    sentinel = root / "untouched"
+                    sentinel.write_bytes(b"outside workspace")
+                    if operation == "trash":
+                        source.write_bytes(payload)
+                        steps = []
+                    else:
+                        item.write_bytes(payload)
+                        metadata.write_bytes(metadata_bytes)
+                        metadata.chmod(0o600)
+                        # Common fixture positioning only; the operation, review
+                        # and confirmation below are route-specific.
+                        steps = [
+                            (b"\x0c", b"Location:"),
+                            (b"/.data/Trash/files\r", b" > files"),
+                        ]
+                    steps += edit_entry(route, key, index, title)
+                    if outcome == "cancel":
+                        steps.append((b"\x1b[<0;13;26M" if route == "mouse" else b"\x1b",
+                                      b"Cancelled"))
+                    else:
+                        steps.append((b"\x1b[<0;2;26M" if route == "mouse" else b"\r",
+                                      f"Type {word}:".encode()))
+                        steps += confirmation_text(route, word,
+                                                   word if outcome == "approve" else "no",
+                                                   success if outcome == "approve" else b"Cancelled")
+                    session(binary, ["--app-workspace", str(work), str(journal), str(data)],
+                            root, b"Clipboard: 0 files", steps)
+                    approved = outcome == "approve"
+                    records = [json.loads(p.read_text()) for p in journal.glob("*.done.json")]
+                    if not approved:
+                        assert not records
+                        assert source.exists() == (operation == "trash")
+                        assert item.exists() == (operation != "trash")
+                        if item.exists():
+                            assert item.read_bytes() == payload
+                            assert metadata.read_bytes() == metadata_bytes
+                        else:
+                            assert source.read_bytes() == payload
+                            assert not list(info.iterdir())
+                    elif operation == "trash":
+                        assert not source.exists()
+                        assert len(list(files.iterdir())) == len(list(info.iterdir())) == 1
+                        published = next(files.iterdir())
+                        assert published.read_bytes() == payload
+                        assert (info / (published.name + ".trashinfo")).is_file()
+                        assert len(records) == 1 and records[0]["operation"] == "trash"
+                        assert records[0]["source"] == str(source)
+                        assert records[0]["destination"] == str(published)
+                    elif operation == "restore":
+                        assert source.read_bytes() == payload
+                        assert not list(files.iterdir()) and not list(info.iterdir())
+                        assert sorted(r["operation"] for r in records) == ["move", "restore"]
+                        assert all(r["source"] == str(item) and r["destination"] == str(source)
+                                   for r in records)
+                    else:
+                        assert not source.exists()
+                        assert not list(files.iterdir()) and not list(info.iterdir())
+                        assert len(records) == 1 and records[0]["operation"] == "purge"
+                        assert records[0]["source"] == str(item)
+                    assert set(work.iterdir()) == ({data, source} if source.exists() else {data})
+                    assert sentinel.read_bytes() == b"outside workspace"
+                    assert not list(journal.glob("*.pending.json"))
+    print("TT_TRASH_PARITY 27 approval/cancel/wrong-word checks across three input routes passed")
+
+
 def main(binary):
     advanced_command_entry(binary)
     create_and_settings_parity(binary)
     rename_and_keep_both_parity(binary)
+    trash_restore_purge_parity(binary)
     with tempfile.TemporaryDirectory(prefix="tt-app-") as tmp:
         root = Path(tmp)
         helper = os.environ.get("TT_TEST_VISUAL_HELPER")
