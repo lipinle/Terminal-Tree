@@ -298,6 +298,15 @@ fn page(title: &str, lines: &[String]) -> io::Result<()> {
 
 // True means Ctrl+C requested leaving the enclosing navigator.
 fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> io::Result<bool> {
+    page_with_style(title, lines, interrupt_exits, |_| None)
+}
+
+fn page_with_style(
+    title: &str,
+    lines: &[String],
+    interrupt_exits: bool,
+    color: impl Fn(&str) -> Option<Color>,
+) -> io::Result<bool> {
     const FOOTER: &str = "[Close] [Up] [Down] | PgUp/PgDn | q/Esc close";
     let mut top = 0usize;
     loop {
@@ -314,7 +323,12 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
         )?;
         if h >= 3 {
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
-                queue!(out, MoveTo(0, (i + 1) as u16), Print(clip(line, width)))?;
+                queue!(out, MoveTo(0, (i + 1) as u16))?;
+                if let Some(color) = color(line) {
+                    queue!(out, SetForegroundColor(color), Print(clip(line, width)), ResetColor)?;
+                } else {
+                    queue!(out, Print(clip(line, width)))?;
+                }
             }
             queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
         }

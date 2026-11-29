@@ -164,8 +164,16 @@ impl State {
         }
         if category == 4 && cfg!(feature = "native-ops") {
             commands.extend([
-                ("eza: detailed listing (Alt+E)", KeyCode::Char('e'), KeyModifiers::ALT),
-                ("7-Zip: inspect archive (Alt+Z)", KeyCode::Char('z'), KeyModifiers::ALT),
+                (
+                    "eza: detailed listing (Alt+E)",
+                    KeyCode::Char('e'),
+                    KeyModifiers::ALT,
+                ),
+                (
+                    "7-Zip: inspect archive (Alt+Z)",
+                    KeyCode::Char('z'),
+                    KeyModifiers::ALT,
+                ),
             ]);
         }
         if category == 4 && writable {

@@ -889,8 +889,38 @@ def resize_suite(binary):
     f6_resize_parity(binary)
 
 
+def companion_actions(binary):
+    """Real companion success/refusal routes in an isolated read-only fixture."""
+    import zipfile
+
+    if not (Path("/usr/bin/eza").is_file() and
+            any(Path(path).is_file() for path in ("/usr/bin/7zz", "/usr/bin/7z"))):
+        print("TT_COMPANION_ACTIONS skipped: distribution tools unavailable")
+        return
+    with tempfile.TemporaryDirectory(prefix="tt-companion-ui-") as tmp:
+        root = Path(tmp)
+        archive = root / "a.zip"
+        with zipfile.ZipFile(archive, "w") as fixture:
+            fixture.writestr("member.txt", "preserve me")
+        original = archive.read_bytes()
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1be", b"eza directory listing"),
+            (b"\x1b", b"Tree View"),
+            (b"\x1bz", b"7-Zip archive information (read-only)"),
+            (b"\x1b", b"Tree View"),
+            (b"\x0b", b"Command Palette"),
+            (b"eza", b"eza: detailed listing"),
+            (b"\r", b"eza directory listing"),
+            (b"\x1b", b"Tree View"),
+        ])
+        assert archive.read_bytes() == original
+        assert not (root / "member.txt").exists()
+    print("TT_COMPANION_ACTIONS real eza and ZIP inspection passed")
+
+
 def main(binary):
     resize_suite(binary)
+    companion_actions(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)
     create_and_settings_parity(binary)

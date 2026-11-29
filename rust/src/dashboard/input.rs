@@ -481,6 +481,7 @@ impl State {
                         selected.as_deref(),
                         self.prefs.companions,
                         &mut self.last_tool,
+                        self.prefs.show_icons && self.icons == crate::file_icons::Style::Seti,
                     )?;
                     return Ok(None);
                 }

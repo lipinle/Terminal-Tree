@@ -148,12 +148,17 @@ fn args(values: &[&str]) -> Vec<OsString> {
 }
 
 pub fn eza(path: &Path) -> io::Result<Vec<String>> {
+    eza_listing(path, false)
+}
+
+/// Display-only listing; icons are opt-in for a compatible terminal font.
+pub fn eza_listing(path: &Path, icons: bool) -> io::Result<Vec<String>> {
     directory(path)?;
     let mut arguments = args(&[
         "--long",
         "--group-directories-first",
         "--color=never",
-        "--icons=never",
+        if icons { "--icons=always" } else { "--icons=never" },
         "--",
     ]);
     arguments.push(path.as_os_str().to_owned());
@@ -161,11 +166,20 @@ pub fn eza(path: &Path) -> io::Result<Vec<String>> {
 }
 
 pub fn archive(path: &Path) -> io::Result<Vec<String>> {
+    archive_listing(path, true)
+}
+
+/// The UI uses the ordinary table instead of the technical CLI listing.
+pub fn archive_listing(path: &Path, technical: bool) -> io::Result<Vec<String>> {
     let session = ReadSession::open(path)?;
     if session.len() > 512 * 1024 * 1024 {
         return Err(io::Error::other("archive input budget exceeded (512 MiB)"));
     }
-    let mut arguments = args(&["l", "-slt", "-bd", "-sccUTF-8", "-pTT-no-password", "--"]);
+    let mut arguments = args(&["l", "-bd", "-spd", "-sccUTF-8", "-pTT-no-password"]);
+    if technical {
+        arguments.push("-slt".into());
+    }
+    arguments.push("--".into());
     arguments.push(path.as_os_str().to_owned());
     let lines = run(&resolve(Tool::SevenZip)?, &arguments, Path::new("/"))?;
     session.verify()?;

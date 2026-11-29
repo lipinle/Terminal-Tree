@@ -29,11 +29,25 @@ fn installed_tools_inspect_disposable_files_without_mutation() {
         .unwrap()
         .success());
     let original = fs::read(&archive).unwrap();
+    assert!(external_tools::eza_listing(&root, true)
+        .unwrap()
+        .join("\n")
+        .contains("sample.txt"));
+    assert!(external_tools::archive_listing(&archive, false)
+        .unwrap()
+        .join("\n")
+        .contains("sample.txt"));
     assert!(external_tools::archive(&archive)
         .unwrap()
         .join("\n")
         .contains("sample.txt"));
     assert_eq!(fs::read(&archive).unwrap(), original);
+    let alias = root.join("alias.7z");
+    std::os::unix::fs::symlink(&archive, &alias).unwrap();
+    assert!(external_tools::archive_listing(&alias, false).is_err());
+    assert!(external_tools::archive_listing(&root, false).is_err());
+    assert!(external_tools::archive_listing(&root.join("sample.txt"), false).is_err());
+    fs::remove_file(alias).unwrap();
     assert!(Command::new("/usr/bin/git")
         .current_dir(&root)
         .args(["init", "-q"])

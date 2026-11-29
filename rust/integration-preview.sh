@@ -55,12 +55,10 @@ tt_rust_ls() {
     local path="${1:-.}"
     # Use the same distribution location as the native companion resolver.
     # The shell listing is explicit and is never parsed by the file manager.
-    if [[ -x /usr/bin/eza ]] && /usr/bin/eza --group-directories-first --color=auto -- "$path"; then
+    if [[ -x /usr/bin/eza ]] && /usr/bin/eza --grid --group-directories-first --color=auto --icons=auto -- "$path"; then
         return 0
     fi
-    # Absolute pathname prevents an argument from becoming a list option.
-    [[ "$path" == /* ]] || path="$PWD/$path"
-    "$_tt_rust_program" --list "$path"
+    command ls -C --color=auto -- "$path"
 }
 
 tt_rust_7zip() {

@@ -1,5 +1,6 @@
 //! Companion tools menu shared by the single and dual navigators.
-use std::{io, path::Path};
+use crossterm::style::Color;
+use std::{fs, io, path::Path};
 use terminal_tree::external_tools::{self, Tool};
 
 pub fn show(directory: &Path, selected: Option<&Path>) -> io::Result<()> {
@@ -41,7 +42,7 @@ pub fn show_filtered(
     let Some((tool, _)) = entries.get(choice) else {
         return installation_help();
     };
-    show_tool(*tool, directory, selected, enabled, last)
+    show_tool(*tool, directory, selected, enabled, last, false)
 }
 
 /// Direct actions and the companion chooser share exactly the same policy.
@@ -51,6 +52,7 @@ pub fn show_tool(
     selected: Option<&Path>,
     enabled: [bool; 3],
     last: &mut Option<String>,
+    eza_icons: bool,
 ) -> io::Result<()> {
     let choice = match tool {
         Tool::Eza => 0,
@@ -66,10 +68,12 @@ pub fn show_tool(
     if !tool.installed() {
         return installation_help();
     }
-    if matches!(tool, Tool::SevenZip) && !selected.is_some_and(Path::is_file) {
+    if matches!(tool, Tool::SevenZip)
+        && !selected.is_some_and(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file()))
+    {
         return super::page(
             "7-Zip: select an archive",
-            &["Select an archive file, then use Tools / Inspect archive.".into()],
+            &["Select a regular, non-link archive file, then use Tools / 7-Zip.".into()],
         );
     }
     if matches!(tool, Tool::Git) {
@@ -99,25 +103,45 @@ pub fn show_tool(
         Print(format!("Running {name} (foreground)"))
     )?;
     let result = match tool {
-        Tool::Eza => external_tools::eza(directory).map(|lines| ("eza directory listing", lines)),
+        Tool::Eza => external_tools::eza_listing(directory, eza_icons)
+            .map(|lines| ("eza directory listing", lines)),
         Tool::SevenZip => selected
             .ok_or_else(|| io::Error::other("select an archive"))
-            .and_then(external_tools::archive)
+            .and_then(|path| external_tools::archive_listing(path, false))
             .map(|lines| ("7-Zip archive information (read-only)", lines)),
         Tool::Git => external_tools::git_status(directory).map(|lines| ("Git status", lines)),
     };
     match result {
         Ok((title, lines)) => {
             *last = Some(format!("{name}: completed"));
-            super::page(title, &lines)
+            if matches!(tool, Tool::Eza) {
+                super::page_with_style(title, &lines, false, eza_row_color).map(|_| ())
+            } else {
+                super::page(title, &lines)
+            }
         }
         Err(error) => {
             *last = Some(format!("{name}: failed"));
             super::page(
                 "Companion failed",
-                &[format!("{name}: {error}"), "No file operation was requested.".into()],
+                &[
+                    format!("{name}: {error}"),
+                    "No file operation was requested.".into(),
+                ],
             )
         }
+    }
+}
+
+// Only native color constants are emitted. Companion data stays escaped text.
+fn eza_row_color(line: &str) -> Option<Color> {
+    match line.as_bytes().first() {
+        Some(b'd') => Some(Color::Blue),
+        Some(b'l') => Some(Color::Cyan),
+        Some(b'-') if line.as_bytes().get(1..10).is_some_and(|mode| mode.contains(&b'x')) => {
+            Some(Color::Green)
+        }
+        _ => None,
     }
 }
 
@@ -134,4 +158,18 @@ fn installation_help() -> io::Result<()> {
         "See OPTIONAL-TOOLS.md in the source repository for licenses.".into(),
     ]);
     super::page("Companion tools and installation", &lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listing_colors_use_only_native_palette() {
+        assert_eq!(eza_row_color("drwxr-xr-x folder"), Some(Color::Blue));
+        assert_eq!(eza_row_color("lrwxrwxrwx link"), Some(Color::Cyan));
+        assert_eq!(eza_row_color("-rwxr-xr-x program"), Some(Color::Green));
+        assert_eq!(eza_row_color("-rw-r--r-- text"), None);
+        assert_eq!(eza_row_color("\x1b[31m"), None);
+    }
 }
