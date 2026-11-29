@@ -85,6 +85,65 @@ def navigation(binary, root):
         os.close(slave)
 
 
+def dashboard_filter(binary, root):
+    """Measure real Dashboard filter updates, not just the scan CLI."""
+    fixture = root / "entries"
+    fixture.mkdir()
+    entries = 10000
+    for i in range(entries):
+        prefix = "n" if i % 20 == 0 else "o"
+        (fixture / f"{prefix}-{i:05}.txt").touch()
+    sentinel = fixture / "n-00000.txt"
+    sentinel.write_bytes(b"preserved")
+    master, slave = pty.openpty()
+    process = None
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 26, 160, 0, 0))
+        before = termios.tcgetattr(slave)
+        env = dict(os.environ, TERM="xterm-256color", HOME=str(root),
+                   TT_APP_CONFIG_DIR=str(root / "config"),
+                   TT_GRAPHICS="unicode", TT_GRID_GRAPHICS="0")
+        start = time.perf_counter()
+        process = subprocess.Popen([binary, "--app", str(fixture)],
+                                   stdin=slave, stdout=slave, stderr=slave, env=env)
+        wait_output(master, process, b"Tree View")
+        startup = (time.perf_counter() - start) * 1000
+        time.sleep(0.25)
+        idle = idle_status(process.pid)["VmRSS"]
+        os.write(master, b"/")
+        wait_output(master, process, b"Editing | 10000 matches")
+        samples = []
+        restore = []
+        for _ in range(5):
+            start = time.perf_counter()
+            os.write(master, b"n")
+            wait_output(master, process, b"Editing | 500 matches")
+            samples.append((time.perf_counter() - start) * 1000)
+            start = time.perf_counter()
+            os.write(master, b"\x7f")
+            wait_output(master, process, b"Editing | 10000 matches")
+            restore.append((time.perf_counter() - start) * 1000)
+        peak = idle_status(process.pid)["VmHWM"]
+        os.write(master, b"\r")
+        wait_output(master, process, b"Files * / Name")
+        os.write(master, b"q")
+        assert process.wait(timeout=8) == 0
+        assert termios.tcgetattr(slave) == before
+        assert len(list(fixture.iterdir())) == entries
+        assert sentinel.read_bytes() == b"preserved"
+        return dict(entries=entries, startup_ms=startup, idle_rss_kib=idle,
+                    peak_rss_kib=peak, filter_samples_ms=samples,
+                    filter_median_ms=statistics.median(samples),
+                    clear_samples_ms=restore,
+                    clear_median_ms=statistics.median(restore))
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(master)
+        os.close(slave)
+
+
 def main(binary, operation):
     report = {"binary_bytes": Path(binary).stat().st_size, "samples": {}}
     with tempfile.TemporaryDirectory(prefix="tt-resource-") as tmp:
@@ -144,6 +203,9 @@ def main(binary, operation):
         nav = root / "nav"
         nav.mkdir()
         report["navigation"] = navigation(binary, nav)
+        dashboard = root / "dashboard"
+        dashboard.mkdir()
+        report["dashboard_filter"] = dashboard_filter(binary, dashboard)
     print("TT_RESOURCE_BENCHMARK " + json.dumps(report, sort_keys=True))
 
 

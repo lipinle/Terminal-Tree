@@ -91,7 +91,7 @@ pub struct Entry {
 // Escape controls, format characters, invalid UTF-8 and literal backslashes.
 #[cfg(unix)]
 pub fn display_name(name: &OsStr) -> String {
-    let mut result = String::new();
+    let mut result = String::with_capacity(name.len());
     let mut bytes = name.as_bytes();
     while !bytes.is_empty() {
         match std::str::from_utf8(bytes) {
@@ -120,7 +120,7 @@ pub fn display_name(name: &OsStr) -> String {
 #[cfg(windows)]
 pub fn display_name(name: &OsStr) -> String {
     use std::os::windows::ffi::OsStrExt;
-    let mut result = String::new();
+    let mut result = String::with_capacity(name.len());
     for unit in char::decode_utf16(name.encode_wide()) {
         match unit {
             Ok(c) => append_safe(&mut result, c.encode_utf8(&mut [0; 4])),
@@ -130,6 +130,11 @@ pub fn display_name(name: &OsStr) -> String {
     result
 }
 fn append_safe(out: &mut String, s: &str) {
+    // Printable ASCII except backslash needs no escaping.
+    if s.bytes().all(|b| (32..=126).contains(&b) && b != b'\\') {
+        out.push_str(s);
+        return;
+    }
     for c in s.chars() {
         if c == '\\' {
             out.push_str("\\\\");
@@ -200,9 +205,12 @@ fn scan_with_limit(
         };
         let size = metadata.as_ref().map_or(0, fs::Metadata::len);
         let modified = metadata.as_ref().and_then(|m| m.modified().ok());
-        let extension = p
-            .extension()
-            .map_or_else(String::new, |s| s.to_string_lossy().to_lowercase());
+        let extension = if order == Order::Type {
+            p.extension()
+                .map_or_else(String::new, |s| s.to_string_lossy().to_lowercase())
+        } else {
+            String::new()
+        };
         entries.push(Entry {
             path: p,
             name,
@@ -218,7 +226,7 @@ fn scan_with_limit(
         b.directory
             .cmp(&a.directory)
             .then_with(|| match order {
-                Order::Name => a.sort_name.cmp(&b.sort_name),
+                Order::Name => std::cmp::Ordering::Equal,
                 Order::Size => b.size.cmp(&a.size),
                 Order::Date => b.modified.cmp(&a.modified),
                 Order::Type => a.extension.cmp(&b.extension),
@@ -546,6 +554,15 @@ mod tests {
         let text = display_name(&name);
         assert_eq!(text, "a\\u{d800}\\u{1b}");
     }
+    #[test]
+    fn printable_ascii_fast_path_keeps_escaping_boundaries() {
+        let safe: String = (32u8..=126).filter(|&b| b != b'\\').map(char::from).collect();
+        assert_eq!(display_name(OsStr::new(&safe)), safe);
+        assert_eq!(display_name(OsStr::new("a\\b")), "a\\\\b");
+        assert_eq!(display_name(OsStr::new("a\u{7f}b")), "a\\u{7f}b");
+        assert_eq!(display_name(OsStr::new("a\u{202e}b")), "a\\u{202e}b");
+    }
+
     #[test]
     fn sort_size_descending_and_type() {
         let f = Fixture::new();
