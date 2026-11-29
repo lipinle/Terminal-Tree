@@ -25,6 +25,27 @@ use terminal_tree::{
 const TAB_LIMIT: usize = 4;
 const FOOTER: &str = "[Menu] | Up at top: menu | F10 menu | Tab focus | q exit";
 
+// Physical navigation keys may repeat; commands and modified keys must not.
+fn pane_key_allowed(key: KeyEvent, keymap: &Keymap) -> bool {
+    match key.kind {
+        KeyEventKind::Press => {
+            key.modifiers == KeyModifiers::NONE
+                || (key.modifiers == KeyModifiers::SHIFT
+                    && matches!(key.code, KeyCode::Char(c) if c.is_ascii_uppercase() || c == '?'))
+                || (key.modifiers == KeyModifiers::CONTROL
+                    && matches!(key.code, KeyCode::Char('c' | 'p')))
+        }
+        KeyEventKind::Repeat => matches!(
+            keymap.action(Binding {
+                code: key.code,
+                modifiers: key.modifiers,
+            }),
+            Some(Action::Up | Action::Down | Action::PageUp | Action::PageDown)
+        ),
+        KeyEventKind::Release => false,
+    }
+}
+
 fn pane_menu(snapshot: bool, preferences: bool) -> io::Result<Option<Event>> {
     let plain = KeyModifiers::NONE;
     let mut actions = vec![
@@ -766,11 +787,11 @@ pub(crate) fn browse(
             event
         };
         let result = match event {
-            Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
+            Event::Key(key) if pane_key_allowed(key, &keymap) => {
                 if key.code == KeyCode::Esc
                     || key.code == KeyCode::Char('q')
                     || (key.code == KeyCode::Char('c')
-                        && key.modifiers.contains(KeyModifiers::CONTROL))
+                        && key.modifiers == KeyModifiers::CONTROL)
                 {
                     break;
                 }
@@ -940,6 +961,52 @@ pub(crate) fn browse(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pane_commands_require_intended_modifiers_and_press_events() {
+        let map = Keymap::from_spec("up=down,down=up").unwrap();
+        for code in [
+            KeyCode::Char('q'),
+            KeyCode::Char('n'),
+            KeyCode::Char('w'),
+            KeyCode::Char('b'),
+            KeyCode::Char('S'),
+            KeyCode::Char('T'),
+            KeyCode::Tab,
+            KeyCode::Enter,
+            KeyCode::F(8),
+        ] {
+            for mods in [KeyModifiers::ALT, KeyModifiers::CONTROL] {
+                assert!(!pane_key_allowed(KeyEvent::new(code, mods), &map));
+            }
+            assert!(!pane_key_allowed(
+                KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat),
+                &map
+            ));
+            assert!(pane_key_allowed(KeyEvent::new(code, KeyModifiers::NONE), &map));
+        }
+        for code in [KeyCode::Up, KeyCode::Down, KeyCode::PageUp, KeyCode::PageDown] {
+            assert!(pane_key_allowed(
+                KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Repeat),
+                &map
+            ));
+        }
+        for code in [KeyCode::Char('c'), KeyCode::Char('p')] {
+            assert!(pane_key_allowed(KeyEvent::new(code, KeyModifiers::CONTROL), &map));
+            assert!(!pane_key_allowed(
+                KeyEvent::new(code, KeyModifiers::CONTROL | KeyModifiers::ALT),
+                &map
+            ));
+        }
+        assert!(pane_key_allowed(
+            KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT),
+            &map
+        ));
+        assert!(!pane_key_allowed(
+            KeyEvent::new_with_kind(KeyCode::Up, KeyModifiers::NONE, KeyEventKind::Release),
+            &map
+        ));
+    }
 
     #[test]
     fn pane_geometry_has_no_overlapping_or_out_of_bounds_hits() {
