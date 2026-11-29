@@ -574,6 +574,11 @@ impl State {
         } else {
             message.to_owned()
         };
+        let zoom_control = self
+            .desktop_grid_controls(searching)
+            .then(|| super::view::zoom_control(l.width, self.zoom))
+            .flatten();
+        let control_width = zoom_control.as_ref().map_or(l.width, |(x, _)| *x);
         queue!(
             out,
             MoveTo(0, h - 3),
@@ -583,18 +588,16 @@ impl State {
             MoveTo(0, h - 1),
             Print(crate::clip(
                 self.controls(searching, writable, l.width),
-                usize::from(l.width)
+                usize::from(control_width.saturating_sub(u16::from(zoom_control.is_some())))
             ))
         )?;
-        if self.desktop_grid_controls(searching) {
-            if let Some((x, label)) = super::view::zoom_control(l.width, self.zoom) {
-                queue!(
-                    out,
-                    MoveTo(x, h - 1),
-                    SetForegroundColor(self.prefs.accent),
-                    Print(label)
-                )?;
-            }
+        if let Some((x, label)) = zoom_control {
+            queue!(
+                out,
+                MoveTo(x, h - 1),
+                SetForegroundColor(self.prefs.accent),
+                Print(label)
+            )?;
         }
         queue!(out, ResetColor)?;
         #[cfg(feature = "native-ops")]
@@ -841,13 +844,12 @@ impl State {
                         ))
                     )?;
                 } else {
-                    let large_folder = rows >= 4
+                    let large_icon = rows >= 4
                         && width >= 8
-                        && e.directory
                         && !e.symlink
                         && self.prefs.show_icons
                         && self.icons != crate::file_icons::Style::Ascii;
-                    let icon_rows = if large_folder {
+                    let icon_rows = if large_icon && e.directory {
                         let (art, palette) = crate::file_icons::grid_folder_art(&e.path);
                         for (row, (shape, color)) in art.iter().zip(palette).enumerate() {
                             queue!(
@@ -861,6 +863,15 @@ impl State {
                                 Print(super::view::center_cell(shape, width))
                             )?;
                         }
+                        2
+                    } else if large_icon {
+                        queue!(
+                            out,
+                            SetForegroundColor(color),
+                            Print(super::view::center_cell("▛▀▀▜", width)),
+                            MoveTo(x, y + 1),
+                            Print(super::view::center_cell(&format!("▌{glyph}▐"), width))
+                        )?;
                         2
                     } else {
                         queue!(out, Print(super::view::center_cell(glyph, width)))?;
@@ -1043,6 +1054,35 @@ mod tests {
         assert!(text.contains("alpha.txt"));
         assert!(text.contains("[x]"));
         assert!(!text.contains("beta.txt"));
+    }
+
+    #[test]
+    fn desktop_grid_draws_folder_art_and_preserves_ascii() {
+        let f = Fixture::new();
+        std::fs::create_dir(f.0.join("Downloads")).unwrap();
+        let model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        state.choose_view(View::Grid);
+        assert!(!state.preview_enabled);
+        state.icons = crate::file_icons::Style::Unicode;
+        let l = state.layout(120, 26);
+        assert_eq!(l.preview, 0);
+        let cells = Cells::new(l.end() - l.first(), l.capacity(), state.view, state.zoom);
+        let mut out = Vec::new();
+        state
+            .draw_file_rows(&mut out, &model, l, cells, 0..1, &|_| false)
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("▆▆▁▁▁▁"));
+        assert!(text.contains("Downloads"));
+        state.icons = crate::file_icons::Style::Ascii;
+        let mut out = Vec::new();
+        state
+            .draw_file_rows(&mut out, &model, l, cells, 0..1, &|_| false)
+            .unwrap();
+        assert!(!String::from_utf8(out).unwrap().contains("▆▆▁▁▁▁"));
+        state.choose_view(View::Tree);
+        assert!(state.preview_enabled);
     }
 
     #[test]

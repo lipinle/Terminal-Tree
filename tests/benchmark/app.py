@@ -1004,8 +1004,26 @@ def tree_hierarchy_layout(binary):
     print("TT_TREE_HIERARCHY nested branch lines, mouse and keyboard passed")
 
 
+def desktop_icon_grid(binary):
+    with tempfile.TemporaryDirectory(prefix="tt-desktop-grid-") as tmp:
+        root = Path(tmp)
+        (root / "Downloads").mkdir()
+        (root / "Documents").mkdir()
+        (root / "sentinel.txt").write_bytes(b"preserve")
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"1", "▆▆▁▁▁▁".encode()),
+            (b"\x1b[<0;118;26M", b"Zoom 2"),
+            (b"\x1b[<0;110;26M", b"Zoom 1"),
+            (b"\x1b[20~", b"Preview [Auto]"),
+            (b"3", b"Tree View"),
+        ])
+        assert (root / "sentinel.txt").read_bytes() == b"preserve"
+    print("TT_DESKTOP_ICON_GRID artwork, zoom and preview passed")
+
+
 def main(binary):
     resize_suite(binary)
+    desktop_icon_grid(binary)
     tree_hierarchy_layout(binary)
     settings_layout(binary)
     dashboard_search_layout(binary)
