@@ -1,5 +1,12 @@
 //! Shared modal list focus and fully visible ASCII footer buttons.
 use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use unicode_width::UnicodeWidthStr;
+
+// Menus dispatch commands and must show their full labels. General selectors
+// can contain long paths or other data, but still require a visible row.
+pub fn choice_visible(label: &str, width: usize, height: u16, menu: bool) -> bool {
+    height >= 3 && width > 0 && !label.is_empty() && (!menu || label.width() <= width)
+}
 
 pub fn plain_click(mouse: &MouseEvent) -> bool {
     mouse.kind == MouseEventKind::Down(MouseButton::Left) && mouse.modifiers == KeyModifiers::NONE
@@ -55,6 +62,18 @@ mod tests {
         assert_eq!(navigate(0, 0, 10, KeyCode::End), 0);
         assert_eq!(navigate(1, 5, 10, KeyCode::PageDown), 4);
         assert_eq!(navigate(3, 5, 10, KeyCode::PageUp), 0);
+    }
+
+    #[test]
+    fn selection_requires_visible_row_and_full_menu_label() {
+        assert!(!choice_visible("Copy", 80, 2, false));
+        assert!(!choice_visible("Copy", 80, 2, true));
+        assert!(!choice_visible("Copy", 0, 3, false));
+        assert!(!choice_visible("", 80, 3, true));
+        assert!(!choice_visible("界", 1, 3, true));
+        assert!(choice_visible("界", 2, 3, true));
+        assert!(!choice_visible("Long command", 4, 3, true));
+        assert!(choice_visible("Long filename", 4, 3, false));
     }
 
     #[test]

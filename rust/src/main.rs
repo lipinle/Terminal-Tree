@@ -414,10 +414,10 @@ fn choose_with_navigation(
         out.flush()?;
         drop(out);
         let input = event::read()?;
+        if terminal::size()? != (w, h) || matches!(input, Event::Resize(_, _)) {
+            continue;
+        }
         if let Event::Mouse(mouse) = input {
-            if terminal::size()? != (w, h) {
-                continue;
-            }
             match mouse.kind {
                 MouseEventKind::ScrollUp => selected = selected.saturating_sub(1),
                 MouseEventKind::ScrollDown => selected = (selected + 1).min(lines.len() - 1),
@@ -441,8 +441,10 @@ fn choose_with_navigation(
                         && usize::from(mouse.column) < width =>
                 {
                     let index = top + usize::from(mouse.row - 1);
-                    if index < lines.len() {
-                        return Ok(Some(index));
+                    if let Some(label) = lines.get(index) {
+                        if dialog_controls::choice_visible(label, width, h, arrow_select) {
+                            return Ok(Some(index));
+                        }
                     }
                 }
                 _ => (),
@@ -459,10 +461,13 @@ fn choose_with_navigation(
             }
             match k.code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left => return Ok(None),
-                KeyCode::Right if arrow_select && k.kind == KeyEventKind::Press => {
-                    return Ok(Some(selected))
+                KeyCode::Right | KeyCode::Enter if k.kind == KeyEventKind::Press => {
+                    if (k.code == KeyCode::Enter || arrow_select)
+                        && dialog_controls::choice_visible(&lines[selected], width, h, arrow_select)
+                    {
+                        return Ok(Some(selected));
+                    }
                 }
-                KeyCode::Enter if k.kind == KeyEventKind::Press => return Ok(Some(selected)),
                 code => selected = dialog_controls::navigate(selected, lines.len(), cap, code),
             }
         }
