@@ -181,6 +181,20 @@ impl State {
         if h < 8 && matches!(&event, Event::Mouse(mouse) if mouse.row != 0) {
             return Ok(None);
         }
+        if self.desktop_grid_controls(searching) {
+            if let Event::Mouse(mouse) = &event {
+                if mouse.row == h.saturating_sub(1) && crate::dialog_controls::plain_click(mouse) {
+                    if let Some(delta) = super::view::zoom_hit(l.width, mouse.column) {
+                        self.zoom = if delta > 0 {
+                            (self.zoom + 1).min(3)
+                        } else {
+                            self.zoom.saturating_sub(1).max(1)
+                        };
+                        return Ok(None);
+                    }
+                }
+            }
+        }
         if searching || self.location.is_some() {
             let row = h.saturating_sub(1);
             if matches!(&event, Event::Key(k)

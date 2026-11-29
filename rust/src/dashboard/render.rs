@@ -62,6 +62,16 @@ impl State {
         Ok(())
     }
 
+    pub(super) fn desktop_grid_controls(&self, searching: bool) -> bool {
+        self.view == View::Grid
+            && !self.dual
+            && !searching
+            && self.location.is_none()
+            && !self.menu_focused
+            && !self.preview_focused
+            && !self.side_focus
+    }
+
     pub(super) fn controls(&self, searching: bool, _writable: bool, width: u16) -> &'static str {
         if searching {
             return if width < 54 {
@@ -531,7 +541,19 @@ impl State {
         } else {
             String::new()
         };
-        let status = if self.prefs.status_details && l.width >= 60 {
+        let status = if self.prefs.status_details
+            && self.view == View::Grid
+            && !writable
+            && clipboard == 0
+            && marked_count == 0
+            && l.width >= 60
+        {
+            format!(
+                "{} items | {disk} | Grid View | Zoom {} | Safety: {safety}",
+                model.entries.len(),
+                self.zoom
+            )
+        } else if self.prefs.status_details && l.width >= 60 {
             format!(
                 "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | Safety: {safety} | {disk} | Marked: {marked_count}",
                 model.entries.len(),
@@ -564,6 +586,16 @@ impl State {
                 usize::from(l.width)
             ))
         )?;
+        if self.desktop_grid_controls(searching) {
+            if let Some((x, label)) = super::view::zoom_control(l.width, self.zoom) {
+                queue!(
+                    out,
+                    MoveTo(x, h - 1),
+                    SetForegroundColor(self.prefs.accent),
+                    Print(label)
+                )?;
+            }
+        }
         queue!(out, ResetColor)?;
         #[cfg(feature = "native-ops")]
         if l.preview == 0
@@ -809,18 +841,41 @@ impl State {
                         ))
                     )?;
                 } else {
-                    queue!(
-                        out,
-                        Print(super::view::center_cell(&format!("{mark}{glyph}"), width)),
-                        SetForegroundColor(self.prefs.foreground)
-                    )?;
-                    for (line, text) in super::view::grid_name_lines(&e.name, width, rows - 1)
+                    let large_folder = rows >= 4
+                        && width >= 8
+                        && e.directory
+                        && !e.symlink
+                        && self.prefs.show_icons
+                        && self.icons != crate::file_icons::Style::Ascii;
+                    let icon_rows = if large_folder {
+                        let (art, palette) = crate::file_icons::grid_folder_art(&e.path);
+                        for (row, (shape, color)) in art.iter().zip(palette).enumerate() {
+                            queue!(
+                                out,
+                                MoveTo(x, y + row as u16),
+                                SetForegroundColor(if self.prefs.file_colors {
+                                    color
+                                } else {
+                                    self.prefs.foreground
+                                }),
+                                Print(super::view::center_cell(shape, width))
+                            )?;
+                        }
+                        2
+                    } else {
+                        queue!(out, Print(super::view::center_cell(glyph, width)))?;
+                        1
+                    };
+                    queue!(out, SetForegroundColor(self.prefs.foreground))?;
+                    let name = format!("{mark}{}", e.name);
+                    let name_rows = (rows - icon_rows).min(2);
+                    for (line, text) in super::view::grid_name_lines(&name, width, name_rows)
                         .iter()
                         .enumerate()
                     {
                         queue!(
                             out,
-                            MoveTo(x, y + 1 + line as u16),
+                            MoveTo(x, y + icon_rows as u16 + line as u16),
                             Print(super::view::center_cell(text, width))
                         )?;
                     }

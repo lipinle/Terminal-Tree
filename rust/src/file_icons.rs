@@ -129,6 +129,20 @@ fn classify(path: &Path, directory: bool, symlink: bool) -> Kind {
     }
 }
 
+/// Original multi-cell artwork, with no bundled theme or font assets.
+pub fn grid_folder_art(path: &Path) -> ([&'static str; 2], [Color; 2]) {
+    let (body, palette) = match path.file_name().and_then(|n| n.to_str()) {
+        Some("Downloads") => ("▉  ↓ ▉", [Color::DarkCyan, Color::Cyan]),
+        Some("Documents") => ("▉  ≡ ▉", [Color::DarkBlue, Color::Blue]),
+        Some("Desktop") => ("▉  ▣ ▉", [Color::DarkBlue, Color::Blue]),
+        Some("Pictures") => ("▉  ▧ ▉", [Color::DarkBlue, Color::Cyan]),
+        Some("Music") => ("▉  ♫ ▉", [Color::DarkMagenta, Color::Magenta]),
+        Some("Videos") => ("▉  ▶ ▉", [Color::DarkMagenta, Color::Magenta]),
+        _ => ("██████", [Color::DarkYellow, Color::Yellow]),
+    };
+    (["▆▆▁▁▁▁", body], palette)
+}
+
 pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'static str, Color) {
     use Kind::*;
     let kind = classify(path, directory, symlink);

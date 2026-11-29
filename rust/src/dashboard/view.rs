@@ -162,6 +162,25 @@ pub(super) fn grid_name_lines(name: &str, width: usize, rows: usize) -> Vec<Stri
     lines
 }
 
+/// Three-stop zoom control, using the same bounds for drawing and input.
+pub(super) fn zoom_control(width: u16, zoom: usize) -> Option<(u16, String)> {
+    (width >= 60).then(|| {
+        (
+            width - 11,
+            format!("[-] {} [+]", ["●··", "·●·", "··●"][zoom.clamp(1, 3) - 1]),
+        )
+    })
+}
+
+pub(super) fn zoom_hit(width: u16, column: u16) -> Option<i8> {
+    let (start, _) = zoom_control(width, 1)?;
+    match column.checked_sub(start)? {
+        0..=2 => Some(-1),
+        8..=10 => Some(1),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Cells {
     pub(super) columns: usize,
@@ -173,7 +192,7 @@ pub(super) struct Cells {
 impl Cells {
     pub(super) fn new(width: u16, height: usize, view: View, zoom: usize) -> Self {
         let stride = if view == View::Grid {
-            (zoom + 2).min(height.max(1))
+            (zoom + 3).min(height.max(1))
         } else {
             zoom.max(1).min(height.max(1))
         };
@@ -264,6 +283,30 @@ mod tests {
             for line in grid_name_lines("ภาษาไทย 日本語 long name", width, 2) {
                 assert!(line.width() <= width);
                 assert_eq!(center_cell(&line, width).width(), width);
+            }
+        }
+    }
+
+    #[test]
+    fn desktop_grid_geometry_and_zoom_targets() {
+        use unicode_width::UnicodeWidthStr;
+        for width in 0..150 {
+            let cells = Cells::new(width, 20, View::Grid, 1);
+            assert_eq!(cells.stride, 4);
+            for i in 0..cells.capacity() {
+                if cells.width > 0 {
+                    let x = (i % cells.columns) as u16 * cells.width;
+                    let y = i / cells.columns * cells.stride;
+                    assert_eq!(cells.hit(x, y), Some(i));
+                }
+            }
+            if let Some((start, label)) = zoom_control(width, 2) {
+                assert_eq!(usize::from(start) + label.width(), usize::from(width));
+                assert_eq!(zoom_hit(width, start), Some(-1));
+                assert_eq!(zoom_hit(width, width - 1), Some(1));
+                assert_eq!(zoom_hit(width, start + 5), None);
+            } else {
+                assert_eq!(zoom_hit(width, 0), None);
             }
         }
     }

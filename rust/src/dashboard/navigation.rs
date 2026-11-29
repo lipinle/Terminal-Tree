@@ -11,6 +11,17 @@ impl State {
         self.menu_focused = false;
         self.preview_focused = false;
         self.last_file_click = None;
+        if self.view != view {
+            if view == View::Grid {
+                self.grid_restore_preview = Some(self.preview_enabled);
+                self.preview_enabled = false;
+            } else if self.view == View::Grid {
+                if let Some(previous) = self.grid_restore_preview.take() {
+                    self.preview_enabled = previous;
+                }
+            }
+            self.preview_key = None;
+        }
         self.view = view;
         self.dual = false;
         self.expanded_tree = None;

@@ -132,11 +132,7 @@ pub fn open_terminal_tab(path: &Path) -> io::Result<()> {
         &program_hint
     };
     let kind = match env::var("TT_TERMINAL").unwrap_or_default().as_str() {
-        "" | "auto" => terminal_kind(
-            &env::var("TERM").unwrap_or_default(),
-            hint,
-            !id.is_empty(),
-        ),
+        "" | "auto" => terminal_kind(&env::var("TERM").unwrap_or_default(), hint, !id.is_empty()),
         "kitty" => DesktopTerminal::Kitty,
         "ghostty" => DesktopTerminal::Ghostty,
         "wezterm" => DesktopTerminal::WezTerm,
@@ -397,7 +393,10 @@ mod tests {
         assert_eq!(super::terminal_kind("wezterm", "", false), WezTerm);
         assert!(!super::owned_unix_socket(std::path::Path::new("/dev/null")));
         assert_eq!(super::terminal_kind("alacritty", "", false), Alacritty);
-        assert_eq!(super::terminal_kind("xterm-256color", "ptyxis", false), Ptyxis);
+        assert_eq!(
+            super::terminal_kind("xterm-256color", "ptyxis", false),
+            Ptyxis
+        );
         assert_eq!(
             super::terminal_kind("xterm-256color", "cosmic-term", false),
             Cosmic
