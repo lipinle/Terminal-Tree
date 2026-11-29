@@ -162,6 +162,13 @@ impl State {
         draw_reset_button(&mut out, width, &self.prefs)?;
         self.draw_menu_focus(&mut out, width)?;
         if h < 8 {
+            if h > 1 {
+                queue!(
+                    out,
+                    MoveTo(0, 1),
+                    Print(crate::clip("Enlarge terminal to browse", usize::from(width)))
+                )?;
+            }
             queue!(out, ResetColor)?;
             return self.frame_cache.present(out, w, h, self.prefs.background);
         }
@@ -275,14 +282,13 @@ impl State {
         } else {
             String::new()
         };
-        let status = if self.prefs.status_details {
+        let status = if self.prefs.status_details && width >= 60 {
             format!(
-                "Clipboard: {clipboard} files | Marked: {marked_count} | Tasks: {} | Safety: {safety} | {} entries | {disk}",
-                self.task_label(),
+                "Clipboard: {clipboard} files | {} items | {mode} / {safety} | {disk} | Marked: {marked_count}",
                 model.entries.len()
             )
         } else {
-            format!("Safety: {safety}")
+            format!("Safety: {safety} | {} items", model.entries.len())
         };
         let detail = message;
         queue!(
@@ -353,6 +359,13 @@ impl State {
         draw_reset_button(&mut out, l.width, &self.prefs)?;
         self.draw_menu_focus(&mut out, l.width)?;
         if h < 8 {
+            if h > 1 {
+                queue!(
+                    out,
+                    MoveTo(0, 1),
+                    Print(crate::clip("Enlarge terminal to browse", usize::from(l.width)))
+                )?;
+            }
             #[cfg(feature = "native-ops")]
             {
                 self.suspend_visual_preview();
@@ -513,7 +526,7 @@ impl State {
         } else {
             String::new()
         };
-        let status = if self.prefs.status_details {
+        let status = if self.prefs.status_details && l.width >= 60 {
             format!(
                 "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | {mode} / {safety} | {disk} | Marked: {marked_count}",
                 model.entries.len(),

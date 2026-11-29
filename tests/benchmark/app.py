@@ -951,9 +951,39 @@ def settings_layout(binary):
     print("TT_SETTINGS_LAYOUT resize, visible focus and refusal passed")
 
 
+def dashboard_search_layout(binary):
+    """Search state is in the file header, with a bounded clear button."""
+    with tempfile.TemporaryDirectory(prefix="tt-search-layout-") as tmp:
+        root = Path(tmp)
+        alpha = root / "alpha.txt"
+        beta = root / "beta.txt"
+        alpha.write_bytes(b"alpha")
+        beta.write_bytes(b"beta")
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"/", b"Editing | 2 matches"),
+            (b"alpha", b"Editing | 1 matches"),
+            (b"\r", b"[Clear]"),
+            (b"\x1b[<0;73;4M", b"Files * / Name"),
+            (b"/", b"Editing | 2 matches"),
+            (b"missing", b"Editing | 0 matches"),
+            ((12, 45), b"Editing | 0 matches"),
+            ((26, 120), b"Editing | 0 matches"),
+            (b"\r", b"No matches"),
+            (b"\x1b[<0;73;4M", b"Files * / Name"),
+            (b"1", b"Grid View"),
+            ((10, 40), b"Grid View"),
+            ((26, 120), b"Grid View"),
+        ])
+        assert alpha.read_bytes() == b"alpha"
+        assert beta.read_bytes() == b"beta"
+        assert set(root.iterdir()) == {alpha, beta}
+    print("TT_DASHBOARD_SEARCH_LAYOUT result count, clear and resize passed")
+
+
 def main(binary):
     resize_suite(binary)
     settings_layout(binary)
+    dashboard_search_layout(binary)
     companion_actions(binary)
     startup_pending_notice(binary)
     advanced_command_entry(binary)

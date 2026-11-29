@@ -178,6 +178,9 @@ impl State {
         }
         let (w, h) = terminal::size()?;
         let l = self.layout(w, h);
+        if h < 8 && matches!(&event, Event::Mouse(mouse) if mouse.row != 0) {
+            return Ok(None);
+        }
         if searching || self.location.is_some() {
             let row = h.saturating_sub(1);
             if matches!(&event, Event::Key(k)
@@ -627,6 +630,22 @@ impl State {
                 if filter_hit && crate::dialog_controls::plain_click(mouse) {
                     self.expanded_tree = None;
                     self.side_focus = false;
+                    let (width, column) = if self.dual {
+                        (l.width, mouse.column)
+                    } else {
+                        (l.end() - l.first(), mouse.column - l.first())
+                    };
+                    if super::view::clear_filter_hit(width, column) {
+                        model.set_view(
+                            model.hidden,
+                            model.order,
+                            model.kind_filter,
+                            String::new(),
+                        )?;
+                        self.preview_key = None;
+                        self.pane_switched = true;
+                        return Ok(None);
+                    }
                     return Ok(Some(Event::Key(KeyEvent::new(
                         KeyCode::Char('/'),
                         KeyModifiers::NONE,
@@ -933,20 +952,17 @@ impl State {
             && mouse.row == 0
             && mouse.modifiers == KeyModifiers::NONE
         {
-            if mouse.column < 13 && mouse.modifiers == KeyModifiers::NONE {
+            if l.width >= 13 && mouse.column < 13 && mouse.modifiers == KeyModifiers::NONE {
                 self.side_focus = false;
                 let Some(selected) = self.menu(None, writable)? else {
                     return Ok(None);
                 };
                 return self.input(selected, model, false, writable);
             }
-            if let Some((i, _)) = MENUS
-                .iter()
-                .enumerate()
-                .find(|(_, (name, x))| {
-                    let end = *x + name.len() as u16;
-                    end <= l.width && mouse.column >= *x && mouse.column < end
-                })
+            if let Some((i, _)) = MENUS.iter().enumerate().find(|(_, (name, x))| {
+                let end = *x + name.len() as u16;
+                end <= l.width && mouse.column >= *x && mouse.column < end
+            })
             {
                 self.side_focus = false;
                 let Some(selected) = self.menu(Some(i), writable)? else {

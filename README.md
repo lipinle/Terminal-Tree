@@ -169,7 +169,7 @@ The script removes only the verified, managed installation files. It leaves the 
 
 ## 🚀 Getting started
 
-The UX preview opens in Tree view. Use the toolbar to switch views, click folders in Places, and select a file to preview it. Drag panel dividers to resize them. The file view uses the available height above the status bar. Open **Settings** to customize the layout and save preferences. Settings and Add-ons use a shared list and detail view: navigate with arrows, Enter/Right or mouse, and Back/Esc to return. Narrow windows switch to a single-column list; settings cannot be activated when their labels are clipped.
+The UX preview opens in Tree view. Use the toolbar to switch views, click folders in Places, and select a file to preview it. Drag panel dividers to resize them. The file view uses the available height above the status bar. Open **Settings** to customize the layout and save preferences. Settings and Add-ons use a shared list and detail view: navigate with arrows, Enter/Right or mouse, and Back/Esc to return. Narrow windows switch to a single-column list; settings cannot be activated when their labels are clipped. The dashboard keeps the folder filter and match count in the file header, separate from operation messages. Click Search (or press /) to edit the current-folder name filter; Enter accepts, Esc restores the previous filter, and Clear removes it when the full button is visible. Grid view centers file icons and wraps names within each tile. The sidebar groups My Computer, Bookmarks and Devices; the preview yields space when the file area would become too narrow.
 
 ### File operations
 

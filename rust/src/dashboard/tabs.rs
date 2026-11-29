@@ -85,11 +85,7 @@ impl State {
         let label = format!("[{}] Icons: {}", crate::edition::NAME, self.icons.name());
         let label_width = label.len() as u16;
         if used.saturating_add(label_width).saturating_add(2) <= width {
-            queue!(
-                out,
-                MoveTo(width - label_width, 2),
-                Print(label)
-            )?;
+            queue!(out, MoveTo(width - label_width, 2), Print(label))?;
         }
         Ok(())
     }

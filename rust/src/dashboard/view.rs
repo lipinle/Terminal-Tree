@@ -69,10 +69,17 @@ pub(super) fn draw_reset_button(
     Ok(())
 }
 
+const CLEAR_FILTER: &str = "[Clear]";
+
+pub(super) fn clear_filter_hit(width: u16, column: u16) -> bool {
+    width >= 48 && (width - CLEAR_FILTER.len() as u16..width).contains(&column)
+}
+
 /// A separate search field and result indicator, bounded to its own pane.
 pub(super) fn filter_bar(query: &str, count: usize, editing: bool, width: u16) -> String {
     use unicode_width::UnicodeWidthStr;
-    let width = usize::from(width);
+    let clear = !editing && !query.is_empty() && width >= 48;
+    let width = usize::from(width).saturating_sub(if clear { 8 } else { 0 });
     let status = if editing {
         format!("Editing | {count} matches")
     } else if count == 0 {
@@ -82,14 +89,17 @@ pub(super) fn filter_bar(query: &str, count: usize, editing: bool, width: u16) -
     };
     let query = terminal_tree::display_name(std::ffi::OsStr::new(query));
     let label = format!("Search: {query}");
-    if width < status.width() + 12 {
-        return crate::clip(&format!("{status} | {label}"), width);
+    let line = if width < status.width() + 12 {
+        super::file_rows::pad_cell(&format!("{status} | {label}"), width)
+    } else {
+        let field = width - status.width() - 3;
+        format!("{} | {status}", super::file_rows::pad_cell(&label, field))
+    };
+    if clear {
+        format!("{line} {CLEAR_FILTER}")
+    } else {
+        line
     }
-    let field = width - status.width() - 3;
-    format!(
-        "{} | {status}",
-        super::file_rows::pad_cell(&label, field)
-    )
 }
 
 pub(super) fn preview_hit_row(height: u16, row: u16) -> bool {
@@ -228,6 +238,34 @@ pub(super) fn draw_toolbar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_and_grid_fit_their_cells() {
+        use unicode_width::UnicodeWidthStr;
+        for width in 0..150 {
+            for editing in [false, true] {
+                let text = filter_bar("ภาษาไทย 日本語 file", 0, editing, width);
+                assert!(text.width() <= usize::from(width));
+                assert_eq!(text.contains("[Clear]"), width >= 48 && !editing);
+            }
+            for column in 0..width {
+                assert_eq!(
+                    clear_filter_hit(width, column),
+                    width >= 48 && column >= width.saturating_sub(7)
+                );
+            }
+        }
+        assert!(filter_bar("none", 0, false, 80).contains("No matches"));
+        assert!(filter_bar("one", 1, true, 80).contains("Editing | 1 matches"));
+        assert_eq!(grid_name_lines("alpha beta", 5, 2), ["alpha", " beta"]);
+        assert_eq!(grid_name_lines("abcdefghijk", 5, 2), ["abcde", "fghi…"]);
+        for width in 0..30 {
+            for line in grid_name_lines("ภาษาไทย 日本語 long name", width, 2) {
+                assert!(line.width() <= width);
+                assert_eq!(center_cell(&line, width).width(), width);
+            }
+        }
+    }
 
     #[test]
     fn reset_button_requires_visible_exact_bounds() {
