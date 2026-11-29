@@ -200,14 +200,12 @@ impl State {
                 continue;
             }
             let keys: Vec<_> = NAV_KEYS.iter().map(|key| format!("{key:?}")).collect();
-            if let Some(key) =
-                choose(
-                    "Select key (swaps existing navigation binding)",
-                    &keys,
-                    &[],
-                    &mut 0,
-                )?
-            {
+            if let Some(key) = choose(
+                "Select key (swaps existing navigation binding)",
+                &keys,
+                &[],
+                &mut 0,
+            )? {
                 if let Some(other) = self.prefs.navigation.iter().position(|&n| n == key) {
                     self.prefs.navigation.swap(action, other);
                 }

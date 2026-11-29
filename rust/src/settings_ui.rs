@@ -27,7 +27,11 @@ impl Layout {
     fn new(width: usize, height: u16, count: usize, longest: usize) -> Self {
         let capacity = usize::from(height.saturating_sub(2));
         let side = width >= 90 && longest.max(36) + 34 <= width;
-        let list_width = if side { longest.max(36) + 2 } else { width };
+        let list_width = if side {
+            longest.max(36) + 2
+        } else {
+            width
+        };
         let detail = if side {
             Some((list_width + 2, 1, capacity))
         } else if capacity >= count + 4 {
@@ -178,7 +182,7 @@ pub fn choose_with_details(
                 }
                 if k.kind == KeyEventKind::Press
                     && matches!(k.code, KeyCode::Char('h' | 'H'))
-                    && matches!(k.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+                    && (k.modifiers == KeyModifiers::NONE || k.modifiers == KeyModifiers::SHIFT)
                 {
                     if let Some(index) = help {
                         return Ok(Some(index));
