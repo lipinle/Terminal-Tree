@@ -1000,7 +1000,7 @@ fn browse_with_layout(
                             None => Err(io::Error::other("select a file")),
                         },
                         KeyCode::F(1) | KeyCode::Char('?') => {
-                            help::show(writable, personal, return_on_enter)
+                            help::show(writable, personal, return_on_enter, application)
                         }
                         KeyCode::Char(
                             'x' | 'v' | 'c' | 'd' | 'D' | 'r' | 'n' | 't' | 'R' | 'u' | 'j' | ' '

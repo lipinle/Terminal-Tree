@@ -23,15 +23,15 @@ const TOPICS: &[Topic] = &[
             ("Up / Down", "Select the previous / next entry."),
             ("PgUp / PgDn", "Move by one visible page."),
             ("Home / End", "Select the first / last entry."),
-            ("Left / Right", "Go to parent / enter selected folder."),
+            ("Left / Right", "Browse: parent / enter folder. Dashboard Tree: collapse / expand; Grid: move horizontally."),
             ("Enter", "Enter a folder or open a regular file where a desktop opener is supported. Linux uses xdg-open / gio; macOS uses open. An external application may edit the file."),
             ("[ / ]", "Go backward / forward in navigation history."),
             ("g", "Go to a path. Relative paths, absolute paths and ~/ are supported. Enter accepts; Esc cancels."),
-            ("m / F4", "My Computer: choose Home, existing home Trash, File System or mounted media. Discovery does not grant write access."),
-            ("q / Esc / Ctrl+C", "Exit the navigator outside a prompt or operation."),
+            ("m / F4", "m opens My Computer in Browse or Dashboard. F4 also opens it except in a writable Dashboard, where F4 opens file actions. Discovery grants no write access."),
+            ("q / Esc / Ctrl+C", "q exits; Esc first closes active modes. Ctrl+C exits Browse or read-only Dashboard, but copies in a writable Dashboard outside prompts."),
             ("F1 / ?", "Open this guide."),
             ("Ctrl+P", "Native Linux companion tools: 7-Zip archive inspection and explicitly trusted Git status. Install the corresponding system packages first."),
-            ("Ctrl+Y / Terminal", "Open a tab in Kitty, Ghostty 1.4+, WezTerm, Ptyxis, Konsole or GNOME Terminal, or a window in Alacritty/COSMIC. Set TT_TERMINAL if detection is ambiguous. Kitty requires permitted local remote control."),
+            ("Ctrl+Y / Terminal", "Dashboard (native Linux): open a tab in Kitty, Ghostty 1.4+, WezTerm, Ptyxis, Konsole or GNOME Terminal, or a window in Alacritty/COSMIC. Set TT_TERMINAL if detection is ambiguous. Kitty requires permitted local remote control."),
             ("Ctrl+Down (Bash)", "Source the installed integration.sh to bind Ctrl+Down to tt, opening the Dashboard in the current directory from Bash. Exit returns to the same shell; terminal shortcuts may intercept the key."),
             ("Shell navigation", "In tt_rust_nav, Enter on a folder exits to Bash in that folder. Right continues browsing. Esc, q or Ctrl+C cancels the selection."),
         ],
@@ -46,10 +46,10 @@ const TOPICS: &[Topic] = &[
             ("/", "Filter the current directory by name; type to update results. Backspace removes text, Enter accepts, Esc restores the previous filter. Not recursive."),
             ("F7", "Filter by entry type: All, Directories, non-directory non-links, or symbolic links."),
             ("i", "Properties: path, mode, size, owner, modification time, inode and links."),
-            ("p / F3", "Preview a regular non-link file (native build); up to 64 KiB. NUL bytes in the first 64 KiB trigger hexadecimal preview; F8 handles other binary data."),
-            ("F8", "Force hexadecimal preview of a regular non-link file (native build)."),
+            ("p / F3", "Preview a regular non-link file (native build); up to 64 KiB. NUL bytes in the first 64 KiB trigger hexadecimal preview."),
+            ("F8 / Shift+F8", "Force hex preview: F8 in Browse; Shift+F8 in Dashboard (native Linux). Plain F8 in Dashboard toggles dual panes."),
             ("Menus", "Up at the first file row or F10 opens/focuses the menu. Up / Down and Enter select; Esc returns. Mouse users can click the Menu and visible rows."),
-            ("App zoom", "Alt+= / Alt+- or View menu Zoom in/out; Ctrl+wheel also works in single-pane views."),
+            ("App zoom", "Dashboard single-pane only: Alt+= / Alt+- or View menu Zoom in/out; Ctrl+wheel also works."),
             ("Read-only pages", "Up / Down, PgUp / PgDn, Home / End; Enter, q or Esc closes properties, preview and recovery."),
         ],
     },
@@ -80,16 +80,16 @@ const TOPICS: &[Topic] = &[
         title: "Copy, move and create",
         requires_workspace: true,
         rows: &[
-            ("c", "Copy selection or marked items into the reviewed clipboard."),
-            ("x", "Cut selection or marked items into the reviewed clipboard. No move happens yet."),
-            ("v", "Paste into the current directory. Review paths and type yes."),
+            ("c", "Copy selection or marks into the reviewed clipboard. Ctrl+C is a Dashboard alias."),
+            ("x", "Cut selection or marks into the reviewed clipboard. Ctrl+X is a Dashboard alias. No move happens yet."),
+            ("v", "Paste into the current directory. Ctrl+V is a Dashboard alias. Review paths and type yes."),
             ("r / F2", "Rename one item; clear marks first. Enter a new name, review and type yes."),
             ("N / Actions: Bulk rename", "Mark items, choose Bulk rename in F6, enter literal search and replacement, review every pair and type yes. Stops on first failure."),
             ("V / Actions: Keep both", "For one clipboard item, choose Paste one item (keep both) in F6. Review the suggested unoccupied name and type yes. Never overwrites."),
             ("n", "Create a directory: enter one name, review and type yes."),
             ("t", "Create an empty file: enter one name, review and type yes."),
             ("E / Actions: Extract archive", "Select one supported USTAR or gzip-compressed USTAR archive, review the layout, enter a new directory name and type yes. No overwrite or metadata restoration."),
-            ("u", "Undo the most recent eligible move/rename in this session. Review and type yes; changed results or occupied destinations are refused."),
+            ("u", "Undo the most recent eligible move/rename in this session. Ctrl+Z is a Dashboard alias. Review and type yes; changed results or occupied destinations are refused."),
             ("Example: copy", "Select a file (or mark several), press c, navigate to the target, press v, review paths, then type yes."),
             ("Example: move", "Use x instead of c. Normal paste refuses cross-filesystem moves. Existing destinations are never overwritten."),
             ("M / Actions: cross-device move", "Cut one regular file, navigate to an approved target device, choose Move one file across devices in F6, choose strict or explicit time rounding, review and type the requested word. The verified copy is published first; the original is retained privately, not deleted. Record the displayed retention path. No automatic cleanup."),
@@ -143,6 +143,33 @@ const TOPICS: &[Topic] = &[
         ],
     },
 ];
+
+const DASHBOARD_TOPIC: Topic = Topic {
+    title: "Dashboard shortcuts",
+    requires_workspace: false,
+    rows: &[
+        ("1 / 2 / 3", "Grid / List / Tree. Ctrl+1 / Ctrl+2 / Ctrl+3 also work if delivered by the terminal."),
+        ("0", "Reset application layout."),
+        ("Ctrl+T / Ctrl+W", "Open / close a file manager tab."),
+        ("Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous file manager tab."),
+        ("Ctrl+L / Ctrl+F", "Go to path / filter current directory."),
+        ("Alt+Left / Alt+Right", "Back / forward in navigation history."),
+        ("F8 / Tab", "Toggle dual panes / switch pane or sidebar."),
+        ("F9", "Toggle live preview; exits dual-pane mode to show preview."),
+        ("Alt+P", "Cycle Auto / Info / Hex when the live preview panel is visible."),
+        ("Shift+F10", "Context menu."),
+        ("Ctrl+O / Ctrl+R", "Choose focus panel / resize panels."),
+        ("Ctrl+K / Ctrl+,", "Command palette / Settings Center."),
+        ("F11 / Shift+F11", "Icon style / Add-ons."),
+        ("b / B", "Bookmark current directory / open bookmarks."),
+        #[cfg(feature = "native-ops")]
+        ("Alt+G / Alt+Z", "Git manager / read-only 7-Zip archive inspection."),
+        #[cfg(feature = "native-ops")]
+        ("Alt+V", "Expand supported image/PDF with Visual Preview enabled."),
+        ("Terminal shortcuts", "Your emulator may intercept keys. Use the on-screen menus instead. Ctrl+Down launches from Bash, not inside the Dashboard."),
+        ("Navigation settings", "Swap the nine navigation keys in Settings. This guide lists defaults."),
+    ],
+};
 
 // Unicode-width wrapping with hard breaks for long words; never drop characters.
 pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
@@ -302,7 +329,12 @@ fn topic(t: &Topic) -> io::Result<()> {
         }
     }
 }
-pub fn show(writable: bool, personal: bool, return_on_enter: bool) -> io::Result<()> {
+pub fn show(
+    writable: bool,
+    personal: bool,
+    return_on_enter: bool,
+    application: bool,
+) -> io::Result<()> {
     let mode = if personal {
         "personal"
     } else if writable {
@@ -313,10 +345,13 @@ pub fn show(writable: bool, personal: bool, return_on_enter: bool) -> io::Result
         "read-only"
     };
     let title = format!("Terminal Tree help | {mode}");
-    let topics: Vec<_> = TOPICS
+    let mut topics: Vec<_> = TOPICS
         .iter()
         .filter(|topic| writable || !topic.requires_workspace)
         .collect();
+    if application {
+        topics.push(&DASHBOARD_TOPIC);
+    }
     let labels: Vec<_> = topics
         .iter()
         .enumerate()
@@ -335,7 +370,7 @@ mod tests {
     #[test]
     fn layouts_keep_text_visible_at_small_and_large_widths() {
         for width in [16, 24, 40, 56, 80, 120] {
-            for t in TOPICS {
+            for t in TOPICS.iter().chain(std::iter::once(&DASHBOARD_TOPIC)) {
                 let lines = layout(t.rows, width);
                 assert!(lines.iter().all(|l| l.width() <= width));
                 assert!(!lines.is_empty());

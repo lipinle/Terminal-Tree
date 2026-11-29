@@ -68,7 +68,6 @@ const NAVIGATION_KEYS: &[(&str, KeyCode)] = &[
     ("end", KeyCode::End),
     ("f5", KeyCode::F(5)),
     ("f9", KeyCode::F(9)),
-    ("f10", KeyCode::F(10)),
     ("f11", KeyCode::F(11)),
     ("f12", KeyCode::F(12)),
 ];
@@ -107,7 +106,7 @@ fn default_binding(action: Action) -> Binding {
 
 fn permitted(binding: Binding) -> bool {
     // Restrict this first version to keys with no text/confirmation semantics.
-    // Escape, Ctrl+C, Enter, Delete and existing workspace shortcuts cannot
+    // Escape, Ctrl+C, Enter, Delete, F10 (pane menu) and workspace shortcuts cannot
     // be remapped by this navigation-only API.
     binding.modifiers == KeyModifiers::NONE && key_name(binding.code).is_some()
 }
@@ -275,6 +274,7 @@ mod tests {
             KeyCode::Esc,
             KeyCode::Enter,
             KeyCode::Delete,
+            KeyCode::F(10),
             KeyCode::Char('q'),
         ] {
             assert_eq!(
@@ -313,7 +313,7 @@ mod tests {
                 BindingError::InvalidSpecification
             );
         }
-        for reserved in ["up=esc", "up=enter", "up=ctrl+c", "up=q"] {
+        for reserved in ["up=esc", "up=enter", "up=ctrl+c", "up=q", "refresh=f10"] {
             assert_eq!(
                 Keymap::from_spec(reserved).unwrap_err(),
                 BindingError::ReservedOrUnsupported

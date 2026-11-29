@@ -255,7 +255,7 @@ Standard retains verified, synced, no-replace transfers and original retention f
 | Ctrl+K / Ctrl+, | Command palette / settings |
 | F1 / q | Help / exit |
 
-Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs. At the first row, Up opens or focuses the menu; use arrows and Enter to choose actions. Text prompts offer [Keys] or Up to open the on-screen keyboard.
+These shortcuts describe the Dashboard (`--app` and writable Dashboard modes), not the classic `--browse` or separate `--panes` interface. In Browse and Panes, F8 opens hex preview; Dashboard uses Shift+F8 for hex and F8 for dual panes. F10 is reserved for menus, including when configuring `--panes --keys SPEC`. An older custom pane map assigning F10 must be corrected before use. Terminal shortcuts may take priority over application shortcuts. Use the on-screen menus when this occurs. At the first row, Up opens or focuses the menu; use arrows and Enter to choose actions. Text prompts offer [Keys] or Up to open the on-screen keyboard.
 
 See [release acceptance checks](tests/P0-ACCEPTANCE.md) for remaining validation gates.
 

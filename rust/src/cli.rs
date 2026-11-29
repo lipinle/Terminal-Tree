@@ -143,7 +143,7 @@ Usage: terminal-tree [COMMAND] [ARGUMENTS]
   --find PATH QUERY [--hidden] [--depth N]
                                    Search filenames, up to 16 levels deep
 
-Pane options: --theme NAME, --keys SPEC"
+Pane options: --theme NAME, --keys SPEC (F10 reserved for menu)"
     )?;
     #[cfg(feature = "native-ops")]
     writeln!(
