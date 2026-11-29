@@ -116,7 +116,10 @@ def main(binary):
             (b"\x1b[B\r", b"Terminal / PTY *"),
             (b"export TT_UI=kept; cd /\r", b"tt$"),
             (b"printf '%s:%s\\n' \"$TT_UI\" \"$PWD\"\r", b"kept:/"),
-            (b"\x1bt", b"Terminal / PTY |"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY *"),
+            (b"printf '%s\\n' \"$TT_UI\"\r", b"kept"),
+            (b"\x1b[<0;104;17M", b"Terminal / PTY |"),
             (b"\x1bs", b"Close interactive shell?"),
             (b"\x1b[B\r", b"Terminal / Bash |"),
         ])

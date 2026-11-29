@@ -2,8 +2,8 @@
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
-        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-        MouseButton, MouseEventKind,
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseButton, MouseEventKind,
     },
     execute, queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
@@ -627,9 +627,8 @@ fn browse_with_layout(
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && mouse.modifiers == KeyModifiers::NONE
                 {
-                    let hit = |label| {
-                        dialog_controls::hit(width, mouse.column, FILTER_CONTROLS, label)
-                    };
+                    let hit =
+                        |label| dialog_controls::hit(width, mouse.column, FILTER_CONTROLS, label);
                     if hit("[Keys]") {
                         let original = line_edit::LineEdit::new(model.query.clone());
                         if let Some(edit) = mouse_keyboard::edit(&original, "Filter", 4096)? {
@@ -703,7 +702,9 @@ fn browse_with_layout(
                         }
                         KeyCode::Char(c)
                             if !c.is_control()
-                                && !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                                && !key
+                                    .modifiers
+                                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
                                 && model.query.len() + c.len_utf8() <= 4096 =>
                         {
                             let mut query = model.query.clone();
