@@ -90,6 +90,11 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                     && mouse.row == h - 1
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
             {
+                let prefix = label.len() + 1;
+                let column = usize::from(mouse.column);
+                if (prefix..field_width).contains(&column) {
+                    input.click(column - prefix, available);
+                }
                 if let Some(column) =
                     buttons.and_then(|start| mouse.column.checked_sub(start as u16))
                 {

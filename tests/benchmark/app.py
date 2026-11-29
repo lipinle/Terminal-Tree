@@ -179,6 +179,15 @@ def main(binary):
             (b"\x1b[B", b"nested.txt"),
             (b"\r", b"Tree View"),
         ])
+        click_root = root / "mouse-fixture"
+        child = click_root / "child"
+        child.mkdir(parents=True)
+        (child / "double-click-marker.txt").write_text("test only")
+        session(binary, ["--app", str(click_root)], root, b"Tree View", [
+            (b"2", b"List View"),
+            (b"\x1b[<0;30;5M\x1b[<0;30;5m\x1b[<0;30;5M",
+             b"double-click-marker.txt"),
+        ])
         work, journal = root / "work", root / "journal"
         work.mkdir(mode=0o700)
         journal.mkdir(mode=0o700)

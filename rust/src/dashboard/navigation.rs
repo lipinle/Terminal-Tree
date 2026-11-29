@@ -9,6 +9,7 @@ use terminal_tree::{tree::TreeModel, KindFilter, Model};
 impl State {
     pub(super) fn choose_view(&mut self, view: View) {
         self.menu_focused = false;
+        self.last_file_click = None;
         self.view = view;
         self.dual = false;
         self.expanded_tree = None;

@@ -21,7 +21,41 @@ enum MenuNavigation {
     Open,
 }
 
+pub(super) struct FileClick {
+    path: std::path::PathBuf,
+    directory: std::path::PathBuf,
+    column: u16,
+    row: u16,
+    at: std::time::Instant,
+}
+
 impl State {
+    fn file_double_click(&mut self, mouse: MouseEvent, model: &Model) -> bool {
+        let Some(entry) = model.entries.get(model.selected) else {
+            self.last_file_click = None;
+            return false;
+        };
+        let now = std::time::Instant::now();
+        let previous = self.last_file_click.take();
+        if previous.is_some_and(|click| {
+            click.path == entry.path
+                && click.directory == model.directory
+                && click.column == mouse.column
+                && click.row == mouse.row
+                && now.duration_since(click.at) <= std::time::Duration::from_millis(400)
+        }) {
+            return true;
+        }
+        self.last_file_click = Some(FileClick {
+            path: entry.path.clone(),
+            directory: model.directory.clone(),
+            column: mouse.column,
+            row: mouse.row,
+            at: now,
+        });
+        false
+    }
+
     fn menu_navigation(&mut self, key: KeyEvent, at_top: bool) -> MenuNavigation {
         if key.kind == KeyEventKind::Release {
             return MenuNavigation::Pass;
@@ -66,6 +100,17 @@ impl State {
         searching: bool,
         writable: bool,
     ) -> io::Result<Option<Event>> {
+        // Preserve a candidate only across passive motion/release or a plain
+        // click on the same cell. All other input breaks the pair.
+        if !matches!(&event, Event::Mouse(mouse)
+            if matches!(mouse.kind, MouseEventKind::Moved | MouseEventKind::Up(MouseButton::Left))
+                || (mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE
+                    && self.last_file_click.as_ref().is_some_and(|click|
+                        click.column == mouse.column && click.row == mouse.row)))
+        {
+            self.last_file_click = None;
+        }
         #[cfg(feature = "native-ops")]
         if crate::x11_overlay::requested() {
             match &event {
@@ -791,6 +836,23 @@ impl State {
                 {
                     self.location = None
                 }
+                Event::Mouse(mouse)
+                    if mouse.row == 1
+                        && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && mouse.modifiers == KeyModifiers::NONE =>
+                {
+                    let path_width = if self.prefs.toolbar {
+                        toolbar_start(l.width).unwrap_or(l.width)
+                    } else {
+                        l.width
+                    };
+                    if (10..path_width).contains(&mouse.column) {
+                        input.click(
+                            usize::from(mouse.column - 10),
+                            usize::from(path_width.saturating_sub(10)),
+                        );
+                    }
+                }
                 _ => (),
             }
             return Ok(true);
@@ -867,6 +929,15 @@ impl State {
                     {
                         return self.context_menu(writable);
                     }
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && mouse.modifiers == KeyModifiers::NONE
+                        && self.file_double_click(mouse, model)
+                    {
+                        return Ok(Some(Event::Key(KeyEvent::new(
+                            KeyCode::Enter,
+                            KeyModifiers::NONE,
+                        ))));
+                    }
                     if writable
                         && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                         && mouse.modifiers == KeyModifiers::CONTROL
@@ -931,7 +1002,15 @@ impl State {
                                     && self.view == View::Tree
                                     && mouse.column < l.first() + 4
                                 {
+                                    self.last_file_click = None;
                                     self.expand_current(model)?;
+                                } else if mouse.modifiers == KeyModifiers::NONE
+                                    && self.file_double_click(mouse, model)
+                                {
+                                    return Ok(Some(Event::Key(KeyEvent::new(
+                                        KeyCode::Enter,
+                                        KeyModifiers::NONE,
+                                    ))));
                                 }
                             }
                         }
@@ -1228,6 +1307,29 @@ mod tests {
         assert!(state.location.is_none());
         assert!(!state.handle_location_input(&key, &mut model, l).unwrap());
         assert_eq!(model.directory, f.0);
+    }
+
+    #[test]
+    fn double_click_requires_same_file_and_cell() {
+        let f = Fixture::new();
+        std::fs::write(f.0.join("first"), b"a").unwrap();
+        std::fs::write(f.0.join("second"), b"b").unwrap();
+        let mut model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        let mut mouse = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 24,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(!state.file_double_click(mouse, &model));
+        assert!(state.file_double_click(mouse, &model));
+        assert!(!state.file_double_click(mouse, &model));
+        mouse.column += 1;
+        assert!(!state.file_double_click(mouse, &model));
+        model.selected = 1;
+        assert!(!state.file_double_click(mouse, &model));
+        assert!(state.file_double_click(mouse, &model));
     }
 
     #[test]

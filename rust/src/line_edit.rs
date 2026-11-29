@@ -75,34 +75,86 @@ impl LineEdit {
         }
     }
 
+    // Keep escaped characters intact when horizontally scrolling.
+    fn visible_start(&self, width: usize) -> usize {
+        let mut start = self.cursor;
+        let mut used = 1;
+        for (index, c) in self.text[..self.cursor].char_indices().rev() {
+            let mut buf = [0; 4];
+            let escaped = terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
+            let cells = escaped.width();
+            if used + cells > width {
+                break;
+            }
+            used += cells;
+            start = index;
+        }
+        start
+    }
+
+    pub fn click(&mut self, column: usize, width: usize) {
+        if column >= width || width == 0 {
+            return;
+        }
+        let start = self.visible_start(width);
+        let mut x = 0;
+        let mut target = self.text.len();
+        for (offset, c) in self.text[start..].char_indices() {
+            let index = start + offset;
+            if index == self.cursor {
+                if column == x {
+                    target = index;
+                    break;
+                }
+                x += 1;
+            }
+            let mut buf = [0; 4];
+            let escaped = terminal_tree::display_name(std::ffi::OsStr::new(c.encode_utf8(&mut buf)));
+            let cells = escaped.width();
+            if column < x + cells {
+                target = index;
+                break;
+            }
+            x += cells;
+        }
+        self.cursor = target;
+    }
+
     // Escape untrusted content, keep the cursor visible on narrow terminals.
     pub fn display(&self, width: usize) -> String {
         if width == 0 {
             return String::new();
         }
-        let before = terminal_tree::display_name(std::ffi::OsStr::new(&self.text[..self.cursor]));
+        let start = self.visible_start(width);
+        let before = terminal_tree::display_name(std::ffi::OsStr::new(
+            &self.text[start..self.cursor],
+        ));
         let after = terminal_tree::display_name(std::ffi::OsStr::new(&self.text[self.cursor..]));
-        let mut start = 0;
-        let mut cells = before.width();
-        for (index, c) in before.char_indices() {
-            if cells < width {
-                break;
-            }
-            start = index + c.len_utf8();
-            cells = cells.saturating_sub(unicode_width::UnicodeWidthChar::width(c).unwrap_or(0));
-        }
         let marker = if self.cursor == self.text.len() {
             "_"
         } else {
             "│"
         };
-        crate::clip(&format!("{}{marker}{after}", &before[start..]), width)
+        crate::clip(&format!("{before}{marker}{after}"), width)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicks_use_visible_cells_and_utf8_boundaries() {
+        let mut edit = LineEdit::new("abไทย".into());
+        edit.click(2, 20);
+        edit.edit(KeyEvent::new(KeyCode::Char('X'), KeyModifiers::NONE), 4096);
+        assert_eq!(edit.as_str(), "abXไทย");
+        let mut edit = LineEdit::new("abcdef".into());
+        assert_eq!(edit.display(4), "def_");
+        edit.click(0, 4);
+        edit.edit(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE), 4096);
+        assert_eq!(edit.as_str(), "abcef");
+    }
 
     #[test]
     fn editing_preserves_utf8_and_respects_limit() {

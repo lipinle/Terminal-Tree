@@ -86,6 +86,7 @@ impl State {
 
     pub(super) fn clear_tab_transients(&mut self) {
         self.menu_focused = false;
+        self.last_file_click = None;
         self.side_focus = false;
         self.expanded_tree = None;
         self.location = None;
