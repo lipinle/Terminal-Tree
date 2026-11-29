@@ -7,6 +7,11 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
+use unicode_width::UnicodeWidthStr;
+
+fn action_visible(label: &str, width: usize, height: u16) -> bool {
+    height >= 4 && !label.is_empty() && label.width() <= width
+}
 
 fn matches(label: &str, query: &str) -> bool {
     let label = label.to_ascii_lowercase();
@@ -84,7 +89,8 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
         out.flush()?;
         drop(out);
         let input = event::read()?;
-        if matches!(input, Event::Mouse(_)) && terminal::size()? != (w, h) {
+        // Discard both keyboard and pointer input against stale geometry.
+        if terminal::size()? != (w, h) || matches!(input, Event::Resize(_, _)) {
             continue;
         }
         match input {
@@ -98,7 +104,11 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     KeyCode::Enter | KeyCode::Right
                         if k.kind == KeyEventKind::Press && k.modifiers == KeyModifiers::NONE =>
                     {
-                        return Ok(rows.get(selected).map(|(i, _)| *i))
+                        if let Some((index, label)) = rows.get(selected) {
+                            if action_visible(label, width, h) {
+                                return Ok(Some(*index));
+                            }
+                        }
                     }
                     KeyCode::Up
                         if selected == 0
@@ -172,8 +182,10 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                         && mouse.modifiers == KeyModifiers::NONE
                         && usize::from(mouse.column) < width =>
                 {
-                    if let Some((index, _)) = rows.get(top + usize::from(mouse.row - 2)) {
-                        return Ok(Some(*index));
+                    if let Some((index, label)) = rows.get(top + usize::from(mouse.row - 2)) {
+                        if action_visible(label, width, h) {
+                            return Ok(Some(*index));
+                        }
                     }
                 }
                 _ => (),
@@ -186,6 +198,16 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn activation_requires_complete_visible_action() {
+        assert!(action_visible("Edit / Copy", 11, 4));
+        assert!(!action_visible("Edit / Copy", 10, 4));
+        assert!(!action_visible("Edit / Copy", 80, 3));
+        assert!(!action_visible("", 80, 24));
+        assert!(action_visible("界", 2, 4));
+        assert!(!action_visible("界", 1, 4));
+    }
+
     #[test]
     fn search_matches_words_and_subsequences() {
         assert!(matches("View / Toggle live preview", "live prev"));
