@@ -227,6 +227,11 @@ impl MetadataCache {
     }
 }
 
+/// Reserve enough columns for a selection mark, icon and the entry name.
+pub(super) fn branch_budget(width: u16) -> usize {
+    usize::from(width.saturating_sub(12).max(4))
+}
+
 pub(super) struct RowPresentation {
     pub(super) view: View,
     pub(super) width: u16,
@@ -252,11 +257,7 @@ pub(super) fn row_text(
     let name = match view {
         View::Tree => format!(
             "{} {mark} {glyph} {}",
-            if index + 1 == count {
-                "└──"
-            } else {
-                "├──"
-            },
+            terminal_tree::tree::branch_end(entry, index + 1 == count, false),
             entry.name
         ),
         _ => format!("{mark} {glyph} {}", entry.name),

@@ -96,6 +96,22 @@ impl State {
         Ok(())
     }
 
+    // Return to the ordinary directory model on the selected root branch,
+    // never leave an invisible descendant as a write target.
+    fn leave_expanded(&mut self, model: &mut Model) {
+        if let Some(tree) = self.expanded_tree.take() {
+            if let Some(root) = tree.rows().get(..=tree.selected()).and_then(|rows| {
+                rows.iter().rfind(|row| row.depth == 1)
+            }) {
+                if let Some(index) = model.entries.iter().position(|e| e.path == root.entry.path) {
+                    model.selected = index;
+                }
+            }
+        }
+        self.last_file_click = None;
+        self.preview_key = None;
+    }
+
     pub(super) fn expanded_input(
         &mut self,
         event: &Event,
@@ -116,13 +132,24 @@ impl State {
                         KeyCode::End => tree.select(usize::MAX),
                         KeyCode::PageUp => tree.shift(-(cells.capacity() as isize)),
                         KeyCode::PageDown => tree.shift(cells.capacity() as isize),
-                        KeyCode::Right => tree.expand()?,
+                        KeyCode::Right => {
+                            if tree.rows().get(tree.selected()).is_some_and(|row| row.expanded) {
+                                let next = tree.selected() + 1;
+                                if tree.rows().get(next).is_some_and(|row| {
+                                    row.depth > tree.rows()[tree.selected()].depth
+                                }) {
+                                    tree.select(next);
+                                }
+                            } else {
+                                tree.expand()?;
+                            }
+                        }
                         KeyCode::Left => tree.collapse_or_parent(),
                         KeyCode::Enter => self.open_expanded(model)?,
-                        KeyCode::Esc => { self.expanded_tree = None; },
+                        KeyCode::Esc => self.leave_expanded(model),
                         KeyCode::F(5) => { tree.refresh()?; },
-                        KeyCode::F(8) | KeyCode::F(9) | KeyCode::F(10) | KeyCode::Char('q') => {
-                            self.expanded_tree = None;
+                        KeyCode::F(8) | KeyCode::F(9) | KeyCode::Char('q') => {
+                            self.leave_expanded(model);
                             return Ok(false);
                         }
                         _ => return Err(io::Error::other("Expanded tree: Enter opens folder or selects file in its parent; Esc returns")),
@@ -130,8 +157,12 @@ impl State {
                 } else if k.modifiers == KeyModifiers::CONTROL
                     && matches!(k.code, KeyCode::Char('l' | 'f' | 'q'))
                 {
-                    self.expanded_tree = None;
+                    self.leave_expanded(model);
                     return Ok(false);
+                } else if k.modifiers == KeyModifiers::CONTROL
+                    && matches!(k.code, KeyCode::Char('c' | 'x' | 'v' | 'a' | 'z'))
+                {
+                    return Err(io::Error::other("Tree inspection: Enter a folder or select a file in its parent before writing"));
                 }
             }
             Event::Mouse(mouse) if l.file_row(mouse.column, mouse.row).is_some() => {
@@ -148,7 +179,14 @@ impl State {
                             let index = start + offset;
                             if index < end {
                                 tree.select(index);
-                                if mouse.column < l.first() + 4 {
+                                let row = &tree.rows()[index];
+                                let prefix = row.branch_prefix(super::file_rows::branch_budget(cells.width));
+                                let end = prefix.chars().count() as u16;
+                                let start = end.saturating_sub(4);
+                                let column = mouse.column - l.first();
+                                if row.entry.directory && !row.entry.symlink
+                                    && end <= cells.width && (start..end).contains(&column)
+                                {
                                     self.last_file_click = None;
                                     if tree.rows()[index].expanded {
                                         tree.collapse_or_parent();
@@ -168,10 +206,18 @@ impl State {
                 }
             }
             Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                self.expanded_tree = None;
+                if mouse.row == 0 {
+                    return Err(io::Error::other("Tree inspection: Esc returns to ordinary file actions"));
+                }
+                self.leave_expanded(model);
                 return Ok(false);
             }
             _ => (),
+        }
+        if self.expanded_tree.as_ref().is_some_and(|tree| {
+            !tree.rows().iter().any(|row| row.expanded)
+        }) {
+            self.leave_expanded(model);
         }
         Ok(true)
     }

@@ -102,7 +102,7 @@ fn draw(model: &mut TreeModel, message: &str) -> io::Result<Frame> {
                 Print(clip(
                     &format!(
                         "{}{} {}",
-                        "  ".repeat(item.depth - 1),
+                        item.branch_prefix(limit.saturating_sub(12).max(4)),
                         marker,
                         item.entry.name
                     ),

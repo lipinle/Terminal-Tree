@@ -433,7 +433,11 @@ impl State {
         if let Event::Key(k) = &event {
             if k.kind == KeyEventKind::Press {
                 if k.code == KeyCode::Char('k') && k.modifiers == KeyModifiers::CONTROL {
-                    self.expanded_tree = None;
+                    if self.expanded_tree.is_some() {
+                        return Err(io::Error::other(
+                            "Tree inspection: press Esc before opening the command palette",
+                        ));
+                    }
                     self.side_focus = false;
                     let Some(selected) = self.palette(writable)? else {
                         return Ok(None);
@@ -1083,6 +1087,9 @@ impl State {
                                 }
                                 if mouse.modifiers == KeyModifiers::NONE
                                     && self.view == View::Tree
+                                    && model.entries[index].directory
+                                    && !model.entries[index].symlink
+                                    && cells.width >= 4
                                     && mouse.column < l.first() + 4
                                 {
                                     self.last_file_click = None;

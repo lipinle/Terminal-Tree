@@ -14,6 +14,48 @@ pub struct TreeRow {
     pub entry: Entry,
     pub depth: usize,
     pub expanded: bool,
+    branch_mask: u32,
+}
+
+/// The last cell is an expansion indicator only for a real directory.
+pub fn branch_end(entry: &Entry, last: bool, expanded: bool) -> &'static str {
+    match (last, entry.directory && !entry.symlink, expanded) {
+        (true, true, true) => "└─▾",
+        (true, true, false) => "└─▸",
+        (false, true, true) => "├─▾",
+        (false, true, false) => "├─▸",
+        (true, false, _) => "└──",
+        (false, false, _) => "├──",
+    }
+}
+
+impl TreeRow {
+    /// The branch prefix uses one-cell glyphs. Compact deep indentation
+    /// retains the final connector, leaving space for the entry name.
+    pub fn branch_prefix(&self, columns: usize) -> String {
+        let ancestors = self.depth - 1;
+        let keep = (columns.saturating_sub(4) / 4).min(ancestors);
+        let keep = if keep < ancestors {
+            (columns.saturating_sub(6) / 4).min(ancestors)
+        } else {
+            keep
+        };
+        let mut prefix = String::new();
+        if keep < ancestors && columns >= 6 {
+            prefix.push_str("… ");
+        }
+        for level in ancestors - keep..ancestors {
+            prefix.push_str(if self.branch_mask & (1 << level) != 0 {
+                "│   "
+            } else {
+                "    "
+            });
+        }
+        let last = self.branch_mask & (1 << ancestors) == 0;
+        prefix.push_str(branch_end(&self.entry, last, self.expanded));
+        prefix.push(' ');
+        prefix
+    }
 }
 
 #[derive(Debug)]
@@ -64,9 +106,10 @@ impl TreeModel {
                 entry,
                 depth: 1,
                 expanded: false,
+                branch_mask: 0,
             })
             .collect();
-        let model = Self {
+        let mut model = Self {
             root,
             #[cfg(unix)]
             root_identity,
@@ -78,7 +121,25 @@ impl TreeModel {
             order,
         };
         model.check_directory(&model.root)?;
+        model.rebuild_branches();
         Ok(model)
+    }
+
+    // Derive continuation bits only when the hierarchy changes. A reverse
+    // pass finds following siblings; a forward pass inherits ancestor bits.
+    fn rebuild_branches(&mut self) {
+        let mut following = 0u32;
+        for row in self.rows.iter_mut().rev() {
+            let bit = 1u32 << (row.depth - 1);
+            row.branch_mask = following & bit;
+            following = (following & (bit - 1)) | bit;
+        }
+        let mut ancestors = 0u32;
+        for row in &mut self.rows {
+            let bit = 1u32 << (row.depth - 1);
+            row.branch_mask |= ancestors & (bit - 1);
+            ancestors = row.branch_mask;
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -183,12 +244,14 @@ impl TreeModel {
             entry,
             depth,
             expanded: false,
+            branch_mask: 0,
         });
         drop(
             self.rows
                 .splice(self.selected + 1..self.selected + 1, children),
         );
         self.rows[self.selected].expanded = true;
+        self.rebuild_branches();
         Ok(())
     }
 
@@ -206,6 +269,7 @@ impl TreeModel {
                     .count();
             drop(self.rows.drain(start..end));
             self.rows[self.selected].expanded = false;
+            self.rebuild_branches();
         } else if depth > 1 {
             if let Some(parent) = self.rows[..self.selected]
                 .iter()
@@ -249,6 +313,7 @@ impl TreeModel {
             .unwrap_or(0);
         self.top = self.top.min(self.selected);
         self.depth_limit = limit;
+        self.rebuild_branches();
         Ok(())
     }
 
@@ -264,10 +329,12 @@ impl TreeModel {
                 entry,
                 depth: 1,
                 expanded: false,
+                branch_mask: 0,
             })
             .collect();
         self.selected = 0;
         self.top = 0;
+        self.rebuild_branches();
         Ok(())
     }
 }

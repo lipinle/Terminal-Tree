@@ -271,3 +271,5 @@ Run the executable with `--help` to see the commands available in your build. Te
 MIT-licensed Terminal Tree. Optional external programs retain their own licenses.
 
 </div>
+
+Tree View uses continuous branch connectors (`├─▸`, `└─▸`, `│`) and lazy expansion of plain directories. Right expands a selected folder or moves to its first child; Left collapses or moves to its parent. Click a folder's own branch marker to expand/collapse at any depth. Expanded rows remain read-only inspection; Enter navigates to a directory or selects a file in its parent before scoped writes. Deep indentation compacts in narrow windows. Symlink and mount boundaries and existing scan limits remain in effect.

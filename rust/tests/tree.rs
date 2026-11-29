@@ -143,3 +143,29 @@ fn replaced_root_directory_does_not_change_existing_tree() {
     assert!(!tree.rows()[0].expanded);
     assert_eq!(tree.selected(), 0);
 }
+
+#[test]
+fn branch_continuations_follow_siblings_and_survive_collapse() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.0.join("a/child")).unwrap();
+    fs::write(f.0.join("a/child/leaf"), b"x").unwrap();
+    fs::write(f.0.join("a/sibling"), b"x").unwrap();
+    fs::create_dir(f.0.join("z")).unwrap();
+    let mut tree = TreeModel::new(&f.0, false, Order::Name).unwrap();
+    assert_eq!(tree.rows()[0].branch_prefix(80), "├─▸ ");
+    tree.expand().unwrap();
+    tree.select(1);
+    tree.expand().unwrap();
+    let prefixes: Vec<_> = tree.rows().iter().map(|r| r.branch_prefix(80)).collect();
+    assert_eq!(
+        prefixes,
+        ["├─▾ ", "│   ├─▾ ", "│   │   └── ", "│   └── ", "└─▸ "]
+    );
+    assert_eq!(tree.rows()[2].branch_prefix(6), "… └── ");
+    tree.collapse_or_parent();
+    assert_eq!(tree.rows()[1].branch_prefix(80), "│   ├─▸ ");
+    tree.set_depth_limit(1).unwrap();
+    assert_eq!(tree.rows()[0].branch_prefix(80), "├─▸ ");
+    tree.refresh().unwrap();
+    assert_eq!(tree.rows()[1].branch_prefix(80), "└─▸ ");
+}

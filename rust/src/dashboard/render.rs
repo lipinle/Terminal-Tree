@@ -1,7 +1,7 @@
 //! Dashboard rendering and terminal status presentation.
 use super::file_rows::{
-    breadcrumb, entry_type, human_size, list_heading, modified_utc, pad_cell, row_text,
-    table_columns, RowPresentation,
+    branch_budget, breadcrumb, entry_type, human_size, list_heading, modified_utc, pad_cell,
+    row_text, table_columns, RowPresentation,
 };
 use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
@@ -85,6 +85,9 @@ impl State {
         }
         if self.side_focus {
             return "PLACES ACTIVE | Up/Down select | Right/Enter open | Left files";
+        }
+        if self.expanded_tree.is_some() {
+            return "TREE | Right expand / child | Left collapse / parent | Enter open | Esc back";
         }
         if self.dual {
             "FILES ACTIVE | 0 Reset | F8 Single | Up at top: Menu"
@@ -543,7 +546,7 @@ impl State {
             )
         };
         let detail = if self.expanded_tree.is_some() {
-            "Expanded tree: Right expand / Left collapse / Enter open / Esc back".to_owned()
+            format!("Expanded tree: {message}")
         } else if self.task_label() != "idle" && message.is_empty() {
             self.task_label().to_owned()
         } else {
@@ -770,16 +773,15 @@ impl State {
             if y >= h - 3 {
                 break;
             }
-            let (e, selected, tree_depth, expanded) = if let Some(tree) = &self.expanded_tree {
+            let (e, selected, branch) = if let Some(tree) = &self.expanded_tree {
                 let row = &tree.rows()[index];
                 (
                     &row.entry,
                     tree.selected() == index,
-                    Some(row.depth),
-                    row.expanded,
+                    Some(row.branch_prefix(branch_budget(cells.width))),
                 )
             } else {
-                (&model.entries[index], model.selected == index, None, false)
+                (&model.entries[index], model.selected == index, None)
             };
             let (glyph, color) = self.prefs.icon(&e.path, e.directory, e.symlink, self.icons);
             queue!(out, MoveTo(x, y))?;
@@ -824,19 +826,9 @@ impl State {
                     }
                 }
             } else {
-                let text = if let Some(depth) = tree_depth {
-                    let name = format!(
-                        "{}{} {glyph} {}",
-                        "  ".repeat(depth - 1),
-                        if expanded {
-                            "▾"
-                        } else if e.directory && !e.symlink {
-                            "▸"
-                        } else {
-                            "·"
-                        },
-                        e.name
-                    );
+                let text = if let Some(prefix) = &branch {
+                    let mark = if marked(&e.path) { "[x]" } else { "   " };
+                    let name = format!("{prefix}{mark} {glyph} {}", e.name);
                     if cells.width >= 48 {
                         let (size, time) = self.metadata_cache.borrow_mut().get(e);
                         table_columns(
@@ -881,8 +873,8 @@ impl State {
                 queue!(out, Print(label))?;
                 // Color just the icon, keeping names and metadata neutral.
                 use unicode_width::UnicodeWidthStr;
-                let prefix = if let Some(depth) = tree_depth {
-                    2 * (depth - 1) + 2
+                let prefix = if let Some(branch) = &branch {
+                    branch.width() + 4
                 } else if self.view == View::Tree {
                     8
                 } else {

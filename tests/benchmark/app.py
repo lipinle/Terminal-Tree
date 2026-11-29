@@ -980,8 +980,32 @@ def dashboard_search_layout(binary):
     print("TT_DASHBOARD_SEARCH_LAYOUT result count, clear and resize passed")
 
 
+def tree_hierarchy_layout(binary):
+    """Nested expansion stays in the same dashboard and retains real branches."""
+    with tempfile.TemporaryDirectory(prefix="tt-tree-layout-") as tmp:
+        root = Path(tmp)
+        (root / "a" / "child").mkdir(parents=True)
+        (root / "a" / "child" / "leaf.txt").write_bytes(b"preserve")
+        (root / "a" / "sibling.txt").write_bytes(b"sibling")
+        (root / "z").mkdir()
+        session(binary, ["--app", str(root)], root, b"Tree View", [
+            (b"\x1b[C", "│   ├─▸".encode()),
+            (b"\x1b[<0;27;6M", "│   │   └──".encode()),
+            (b"\x1b[C", b"leaf.txt"),
+            (b"\x1b[D", b"child"),
+            (b"\x1b[D", "│   ├─▸".encode()),
+            (b"\x1b[D", b"Expanded tree:"),
+            (b"\x1b[D", "├─▸".encode()),
+        ])
+        assert (root / "a" / "child" / "leaf.txt").read_bytes() == b"preserve"
+        assert (root / "a" / "sibling.txt").read_bytes() == b"sibling"
+        assert sorted(p.name for p in root.iterdir()) == ["a", "z"]
+    print("TT_TREE_HIERARCHY nested branch lines, mouse and keyboard passed")
+
+
 def main(binary):
     resize_suite(binary)
+    tree_hierarchy_layout(binary)
     settings_layout(binary)
     dashboard_search_layout(binary)
     companion_actions(binary)
