@@ -1,7 +1,7 @@
 //! Responsive modal worker. One operation at a time; never detach a writer.
 use crossterm::{
     cursor::MoveTo,
-    event::{self, Event, KeyCode, KeyModifiers},
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
     terminal::{self, Clear, ClearType},
@@ -143,6 +143,33 @@ fn progress_rows(height: u16) -> (bool, bool, bool, Option<u16>) {
     )
 }
 
+const CANCEL: &str = "[Cancel]";
+
+fn cancellation_input(event: &Event, drawn: Option<(u16, u16)>) -> bool {
+    match event {
+        Event::Key(k) => {
+            k.kind == KeyEventKind::Press
+                && (k.code == KeyCode::Esc
+                    || (k.code == KeyCode::Char('c')
+                        && k.modifiers.contains(KeyModifiers::CONTROL)))
+        }
+        Event::Mouse(m) => {
+            m.kind == MouseEventKind::Down(MouseButton::Left)
+                && m.modifiers == KeyModifiers::NONE
+                && drawn.is_some_and(|(w, h)| {
+                    progress_rows(h).3 == Some(m.row)
+                        && crate::dialog_controls::hit(
+                            usize::from(w.saturating_sub(1)),
+                            m.column,
+                            CANCEL,
+                            CANCEL,
+                        )
+                })
+        }
+        _ => false,
+    }
+}
+
 pub fn run<T: Send>(
     total: usize,
     job: impl FnOnce(&Progress) -> io::Result<T> + Send,
@@ -166,6 +193,7 @@ fn run_modal<T: Send>(
         let handle = scope.spawn(move || job(p));
         let mut ui_error = None;
         let mut last_draw: Option<Instant> = None;
+        let mut drawn_cancel = None;
         while !handle.is_finished() {
             let draw = (|| -> io::Result<()> {
                 if last_draw.map_or(true, |t| t.elapsed() >= Duration::from_millis(80)) {
@@ -207,12 +235,13 @@ fn run_modal<T: Send>(
                     if bytes && !read_only {
                         queue!(out,MoveTo(0,3),Print(super::clip(&format!("Current item: {copied} logical bytes copied (not yet committed)"),width)))?;
                     }
+                    let cancelled = p.cancel.load(Ordering::Acquire);
                     if let Some(row) = footer {
                         queue!(
                             out,
                             MoveTo(0, row),
                             Print(super::clip(
-                                if p.cancel.load(Ordering::Acquire) {
+                                if cancelled {
                                     if committing {
                                         "Cancel requested; finishing committed item safely"
                                     } else {
@@ -220,9 +249,9 @@ fn run_modal<T: Send>(
                                     }
                                 } else {
                                     if read_only {
-                                        "Esc / Ctrl+C: cancel search"
+                                        "[Cancel] | Esc / Ctrl+C: cancel search"
                                     } else {
-                                        "Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
+                                        "[Cancel] | Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
                                     }
                                 },
                                 width
@@ -230,17 +259,24 @@ fn run_modal<T: Send>(
                         )?;
                     }
                     out.flush()?;
+                    drawn_cancel = (!cancelled && footer.is_some()).then_some((w, h));
                     drop(out);
                 }
                 // Check completion frequently without redrawing the whole terminal.
                 if event::poll(Duration::from_millis(10))? {
-                    if let Event::Key(k) = event::read()? {
-                        if k.code == KeyCode::Esc
-                            || (k.code == KeyCode::Char('c')
-                                && k.modifiers.contains(KeyModifiers::CONTROL))
-                        {
-                            p.request_cancel()?;
-                        }
+                    let input = event::read()?;
+                    if matches!(input, Event::Resize(_, _)) {
+                        drawn_cancel = None;
+                        last_draw = None;
+                    }
+                    if !p.cancel.load(Ordering::Acquire)
+                        && cancellation_input(&input, drawn_cancel)
+                        && (!matches!(input, Event::Mouse(_))
+                            || drawn_cancel == Some(terminal::size()?))
+                    {
+                        p.request_cancel()?;
+                        drawn_cancel = None;
+                        last_draw = None;
                     }
                 }
                 Ok(())
@@ -328,6 +364,47 @@ mod tests {
         assert_eq!(progress_rows(3), (true, false, false, Some(2)));
         assert_eq!(progress_rows(4), (true, true, false, Some(3)));
         assert_eq!(progress_rows(5), (true, true, true, Some(4)));
+    }
+
+    #[test]
+    fn mouse_cancel_requires_a_visible_unmodified_footer_click() {
+        use crossterm::event::MouseEvent;
+        let click = |column, row, kind, modifiers| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            })
+        };
+        let left = MouseEventKind::Down(MouseButton::Left);
+        let plain = KeyModifiers::NONE;
+        let valid = click(0, 4, left, plain);
+        assert!(cancellation_input(&valid, Some((40, 5))));
+        assert!(!cancellation_input(&valid, None));
+        assert!(!cancellation_input(&valid, Some((8, 5))));
+        assert!(!cancellation_input(&valid, Some((40, 6))));
+        assert!(!cancellation_input(
+            &click(8, 4, left, plain),
+            Some((40, 5))
+        ));
+        assert!(!cancellation_input(
+            &click(0, 4, left, KeyModifiers::SHIFT),
+            Some((40, 5))
+        ));
+        assert!(!cancellation_input(
+            &click(0, 4, MouseEventKind::Up(MouseButton::Left), plain),
+            Some((40, 5))
+        ));
+        let p = Progress::new(2);
+        p.item("one".into(), 0).unwrap();
+        p.checkpoint("transfer-commit").unwrap();
+        if cancellation_input(&valid, Some((40, 5))) {
+            p.request_cancel().unwrap();
+        }
+        p.checkpoint("copy-done").unwrap();
+        p.finished(1).unwrap();
+        assert!(p.item("two".into(), 1).is_err());
     }
 
     #[test]

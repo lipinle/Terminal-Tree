@@ -14,8 +14,12 @@ use unicode_width::UnicodeWidthStr;
 
 const FOOTER: &str = "[Apply] [Cancel] [Prev] [Next]";
 const CELL: usize = 9;
-const FOOTER_BUTTONS: [(&str, u16); 4] =
-    [("[Apply]", 0), ("[Cancel]", 8), ("[Prev]", 17), ("[Next]", 24)];
+const FOOTER_BUTTONS: [(&str, u16); 4] = [
+    ("[Apply]", 0),
+    ("[Cancel]", 8),
+    ("[Prev]", 17),
+    ("[Next]", 24),
+];
 
 // Four footer buttons followed by all visible grid cells.
 fn move_focus(focus: usize, code: KeyCode, columns: usize, visible: usize) -> usize {
@@ -322,7 +326,12 @@ mod tests {
         assert_eq!(move_focus(17, KeyCode::Up, 13, 39), 4);
         assert_eq!(move_focus(4, KeyCode::Up, 13, 39), 0);
         for (name, column) in FOOTER_BUTTONS {
-            assert!(crate::dialog_controls::hit(FOOTER.len(), column, FOOTER, name));
+            assert!(crate::dialog_controls::hit(
+                FOOTER.len(),
+                column,
+                FOOTER,
+                name
+            ));
         }
     }
 

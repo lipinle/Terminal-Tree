@@ -31,7 +31,10 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
                 out,
                 MoveTo(0, 0),
                 Clear(ClearType::All),
-                Print(super::clip("Text input | Up: Keys | Enter: OK | Esc: Cancel", width))
+                Print(super::clip(
+                    "Text input | Up: Keys | Enter: OK | Esc: Cancel",
+                    width
+                ))
             )?;
         }
         if stacked {
