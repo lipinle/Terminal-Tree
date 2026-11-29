@@ -98,12 +98,20 @@ impl State {
         Ok(())
     }
 
-    pub(super) fn controls(&self, searching: bool, _writable: bool) -> &'static str {
+    pub(super) fn controls(&self, searching: bool, _writable: bool, width: u16) -> &'static str {
         if searching {
-            return "Filter: type text | [Accept] [Cancel] [Keys] | Enter/Esc";
+            return if width < 54 {
+                "[Keys] [Accept] [Cancel] | Filter"
+            } else {
+                "Filter: type text | [Accept] [Cancel] [Keys] | Enter/Esc"
+            };
         }
         if self.location.is_some() {
-            return "Location: type path | [Go] [Cancel] [Keys] | Enter/Esc";
+            return if width < 54 {
+                "[Keys] [Go] [Cancel] | Location"
+            } else {
+                "Location: type path | [Go] [Cancel] [Keys] | Enter/Esc"
+            };
         }
         if self.menu_focused {
             return "MENU ACTIVE | Right/Enter open | Down/Left return to files";
@@ -341,7 +349,7 @@ impl State {
             Print(crate::clip(&detail, usize::from(width))),
             MoveTo(0, h - 1),
             Print(crate::clip(
-                self.controls(searching, writable),
+                self.controls(searching, writable, width),
                 usize::from(width)
             ))
         )?;
@@ -589,7 +597,7 @@ impl State {
             Print(crate::clip(&detail, usize::from(l.width))),
             MoveTo(0, full_h - 1),
             Print(crate::clip(
-                self.controls(searching, writable),
+                self.controls(searching, writable, l.width),
                 usize::from(l.width)
             ))
         )?;

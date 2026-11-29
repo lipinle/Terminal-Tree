@@ -128,7 +128,11 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                 MouseEventKind::ScrollDown => {
                     selected = (selected + 1).min(rows.len().saturating_sub(1))
                 }
-                MouseEventKind::Down(MouseButton::Left) if h >= 4 && mouse.row == h - 1 => {
+                MouseEventKind::Down(MouseButton::Left)
+                    if h >= 4
+                        && mouse.row == h - 1
+                        && mouse.modifiers == KeyModifiers::NONE =>
+                {
                     if crate::dialog_controls::hit(width, mouse.column, FOOTER, "[Back]") {
                         return Ok(None);
                     }
@@ -153,6 +157,7 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
                     if h >= 4
                         && mouse.row >= 2
                         && mouse.row < h - 1
+                        && mouse.modifiers == KeyModifiers::NONE
                         && usize::from(mouse.column) < width =>
                 {
                     if let Some((index, _)) = rows.get(top + usize::from(mouse.row - 2)) {

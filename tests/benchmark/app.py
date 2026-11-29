@@ -134,7 +134,12 @@ def main(binary):
             (b"\x1b[<0;10;3M", b"Go to path:"),
             (b"\x1b", b"Rust / read-only"),
         ])
-        session(binary, ["--app", str(root)], root, b"Files *", [], width=45)
+        session(binary, ["--app", str(root)], root, b"Files *", [
+            (b"/", b"[Keys] [Accept] [Cancel]"),
+            (b"\x1b[<0;2;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;10;3M", b"[Keys] [Accept] [Cancel]"),
+            (b"\x1b[<0;20;26M", b"FILES ACTIVE"),
+        ], width=45)
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"1", b"Grid View"),
             (b"2", b"List View"),
@@ -258,6 +263,18 @@ def main(binary):
                     (b"\x1b[<0;2;26M", b"Created"),
                 ])
         assert (mouse_work / "ab").is_dir()
+        session(binary, ["--app-workspace", str(mouse_work), str(mouse_journal), str(mouse_data)],
+                root, b"Clipboard: 0 files", [
+                    (b"n", b"[Keys]"),
+                    (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+                    (b"\x1b[<0;29;4M", "[ก]".encode()),
+                    (b"\x1b[<0;2;5M", "ก_".encode()),
+                    (b"\x1b[<0;20;10M", "ก่_".encode()),
+                    (b"\x1b[<0;2;3M", "Name: ก่_".encode()),
+                    (b"\x1b[<0;116;26M", b"Create item"),
+                    (b"\x1b[<0;2;26M", b"Created"),
+                ])
+        assert (mouse_work / "ก่").is_dir()
         session(binary, ["--app-workspace", str(work), str(journal), str(data)],
                 root, b"Clipboard: 0 files", [
                     (b"\x1b[19~", b"Dual Pane | Active: Left"),

@@ -173,8 +173,11 @@ impl State {
         if searching || self.location.is_some() {
             let row = if self.dual { h } else { full_h }.saturating_sub(1);
             if let Event::Mouse(mouse) = &event {
-                if mouse.row == row && mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                    let footer = self.controls(searching, writable);
+                if mouse.row == row
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && mouse.modifiers == KeyModifiers::NONE
+                {
+                    let footer = self.controls(searching, writable, l.width);
                     let width = usize::from(l.width);
                     if crate::dialog_controls::hit(width, mouse.column, footer, "[Keys]") {
                         if searching {
@@ -943,7 +946,7 @@ impl State {
                         KeyCode::Char('l' | 'c') if k.modifiers == KeyModifiers::CONTROL => {
                             self.location = None
                         }
-                        KeyCode::Enter => {
+                        KeyCode::Enter if k.kind == KeyEventKind::Press => {
                             if input.as_str().is_empty() {
                                 return Ok(true);
                             }
