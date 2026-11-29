@@ -129,6 +129,10 @@ def main(binary):
             (b"\x1b[<0;2;5M", b"a_"),
             (b"\x1b[<0;2;3M", b"filter: a"),
             (b"\x1b[<0;10;26M", b"filter: "),
+            (b"g", b"Go to path:"),
+            (b"\x1b[<0;109;26M", b"Mouse keyboard"),
+            (b"\x1b[<0;10;3M", b"Go to path:"),
+            (b"\x1b", b"Rust / read-only"),
         ])
         session(binary, ["--app", str(root)], root, b"Files *", [], width=45)
         session(binary, ["--app", str(root)], root, b"Tree View", [

@@ -1177,7 +1177,7 @@ impl State {
                 KeyCode::Char('a') if writable => Some(KeyCode::Char('a')),
                 KeyCode::Char('z') if writable => Some(KeyCode::Char('u')),
                 KeyCode::Char('f') => Some(KeyCode::Char('/')),
-                KeyCode::Char('l') if cfg!(feature = "native-ops") => Some(KeyCode::Char('g')),
+                KeyCode::Char('l') => Some(KeyCode::Char('g')),
                 KeyCode::Char('c') | KeyCode::Char('p') => {
                     self.side_focus = false;
                     return Ok(Some(Event::Key(key)));

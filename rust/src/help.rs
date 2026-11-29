@@ -26,7 +26,7 @@ const TOPICS: &[Topic] = &[
             ("Left / Right", "Go to parent / enter selected folder."),
             ("Enter", "Enter a folder or open a regular file where a desktop opener is supported. Linux uses xdg-open / gio; macOS uses open. An external application may edit the file."),
             ("[ / ]", "Go backward / forward in navigation history."),
-            ("g", "Go to a path (native build). Relative paths, absolute paths and ~/ are supported. Enter accepts; Esc cancels."),
+            ("g", "Go to a path. Relative paths, absolute paths and ~/ are supported. Enter accepts; Esc cancels."),
             ("m / F4", "My Computer: choose Home, existing home Trash, File System or mounted media. Discovery does not grant write access."),
             ("q / Esc / Ctrl+C", "Exit the navigator outside a prompt or operation."),
             ("F1 / ?", "Open this guide."),
@@ -56,7 +56,9 @@ const TOPICS: &[Topic] = &[
         rows: &[
             ("Wheel up / down", "Move selection up / down."),
             ("Left click", "Select an entry; enter it if it is a folder."),
-            ("Right click", "Select an entry without entering."),
+            ("Right click", "Select an entry without entering (Browse); open context menu (App)."),
+            ("[Keys]", "Open the shared mouse keyboard in supported text fields. Apply edits the text; use the parent dialog to submit. Cancel preserves the original."),
+            ("[Focus] / [Files]", "Switch between the terminal panel and files without closing the shell."),
         ],
     },
     Topic {

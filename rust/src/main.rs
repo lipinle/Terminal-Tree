@@ -53,6 +53,7 @@ mod sixel;
 mod terminal_panel;
 #[cfg(feature = "native-ops")]
 mod tools_ui;
+mod text_prompt;
 mod tree_ui;
 #[cfg(feature = "native-ops")]
 mod visual_ui;
@@ -797,8 +798,7 @@ fn browse_with_layout(
                             searching = true;
                             Ok(())
                         }
-                        #[cfg(feature = "native-ops")]
-                        KeyCode::Char('g') => match workspace::prompt("Go to path:")? {
+                        KeyCode::Char('g') => match text_prompt::prompt("Go to path:")? {
                             None => Ok(()),
                             Some(s) if s.is_empty() => Ok(()),
                             Some(s) => {

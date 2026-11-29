@@ -23,6 +23,11 @@ impl State {
                     KeyModifiers::CONTROL,
                 ),
                 ("Next tab (Ctrl+Tab)", KeyCode::Tab, KeyModifiers::CONTROL),
+                (
+                    "Previous tab (Ctrl+Shift+Tab)",
+                    KeyCode::BackTab,
+                    KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+                ),
                 ("Open", KeyCode::Enter, plain),
                 ("Close application (q)", KeyCode::Char('q'), plain),
                 ("Properties", KeyCode::Char('i'), plain),
@@ -37,6 +42,7 @@ impl State {
                 ("New file", KeyCode::Char('t'), plain),
                 ("Trash", KeyCode::Delete, plain),
                 ("Undo (u)", KeyCode::Char('u'), plain),
+                ("Restore from Trash (R)", KeyCode::Char('R'), plain),
                 ("Select / deselect (Space)", KeyCode::Char(' '), plain),
                 ("Select all (a)", KeyCode::Char('a'), plain),
                 ("Clear marks (A)", KeyCode::Char('A'), plain),
@@ -158,5 +164,35 @@ impl State {
             }
         }
         Ok(crate::command_palette::choose(&labels)?.map(|i| actions.remove(i)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_registry_has_unique_bindings_and_scoped_writes() {
+        let state = State::new(None);
+        for writable in [false, true] {
+            let mut bindings = Vec::new();
+            for category in 0..MENUS.len() {
+                let commands = state.commands(category, writable);
+                assert!(!commands.is_empty());
+                for (label, key, mods) in commands {
+                    assert!(!label.is_empty());
+                    if key == KeyCode::Null {
+                        assert!(!writable);
+                        continue;
+                    }
+                    assert!(!bindings.contains(&(key, mods)), "duplicate: {label}");
+                    bindings.push((key, mods));
+                }
+            }
+            for key in [KeyCode::Delete, KeyCode::F(2), KeyCode::Char('R')] {
+                assert_eq!(bindings.contains(&(key, KeyModifiers::NONE)), writable);
+            }
+            assert!(bindings.contains(&(KeyCode::Char('l'), KeyModifiers::CONTROL)));
+        }
     }
 }

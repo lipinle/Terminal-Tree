@@ -18,7 +18,6 @@ impl LineEdit {
         &self.text
     }
 
-    #[cfg(feature = "native-ops")]
     pub fn into_string(self) -> String {
         self.text
     }
