@@ -62,6 +62,8 @@ pub struct State {
     #[cfg(feature = "native-ops")]
     graphics_slot: super::native_graphics::Slot,
     #[cfg(feature = "native-ops")]
+    grid_icons: super::native_graphics::GridIcons,
+    #[cfg(feature = "native-ops")]
     graphics_placed: bool,
     #[cfg(feature = "native-ops")]
     graphics_focused: bool,
@@ -125,6 +127,8 @@ impl State {
             visual_bitmap: false,
             #[cfg(feature = "native-ops")]
             graphics_slot: super::native_graphics::Slot::new(1),
+            #[cfg(feature = "native-ops")]
+            grid_icons: Default::default(),
             #[cfg(feature = "native-ops")]
             graphics_placed: false,
             #[cfg(feature = "native-ops")]

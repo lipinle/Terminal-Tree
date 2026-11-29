@@ -20,7 +20,7 @@ from parity import wait_output
 from visual_preview import pdf, png
 
 
-def session(binary, args, root, marker, steps, width=120):
+def session(binary, args, root, marker, steps, width=120, complete_frame=False):
     master, slave = pty.openpty()
     process = None
     try:
@@ -32,7 +32,22 @@ def session(binary, args, root, marker, steps, width=120):
         env.pop("TT_ICON_STYLE", None)
         process = subprocess.Popen([binary, *args], cwd=root, stdin=slave,
                                    stdout=slave, stderr=slave, env=env)
-        wait_output(master, process, marker)
+        def await_marker(expected):
+            if not complete_frame:
+                return wait_output(master, process, expected)
+            data = b""
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    raise AssertionError(f"navigator exited: {process.returncode}")
+                if select.select([master], [], [], 0.1)[0]:
+                    data += os.read(master, 65536)
+                    index = data.find(expected)
+                    if index >= 0 and b"\x1b[?2026l" in data[index:]:
+                        return
+            raise AssertionError(f"completed frame missing {expected!r}: {data[-4096:]!r}")
+
+        await_marker(marker)
         for keys, expected in steps:
             if isinstance(keys, tuple):
                 import signal
@@ -43,7 +58,7 @@ def session(binary, args, root, marker, steps, width=120):
                 os.kill(process.pid, signal.SIGWINCH)
             else:
                 os.write(master, keys)
-            wait_output(master, process, expected)
+            await_marker(expected)
         os.write(master, b"q")
         # Keep draining the PTY: a fast render can fill its output buffer
         # after wait_output has already found the expected marker.
@@ -961,19 +976,19 @@ def dashboard_search_layout(binary):
         beta.write_bytes(b"beta")
         session(binary, ["--app", str(root)], root, b"Tree View", [
             (b"/", b"Editing | 2 matches"),
-            (b"alpha", b"Editing | 1 match"),
+            (b"alpha", b"Search: alpha"),
             (b"\r", b"[Clear]"),
             (b"\x1b[<0;73;4M", b"Files * / Name"),
             (b"/", b"Editing | 2 matches"),
-            (b"missing", b"Editing | 0 matches"),
-            ((12, 45), b"Editing | 0 matches"),
-            ((26, 120), b"Editing | 0 matches"),
+            (b"missing", b"Search: missing"),
+            ((12, 26), b"Editing | 0 matches |"),
+            ((26, 120), b"Search: missing"),
             (b"\r", b"No matches"),
             (b"\x1b[<0;73;4M", b"Files * / Name"),
             (b"1", b"Grid View"),
             ((10, 40), b"Grid View"),
             ((26, 120), b"Grid View"),
-        ])
+        ], complete_frame=True)
         assert alpha.read_bytes() == b"alpha"
         assert beta.read_bytes() == b"beta"
         assert set(root.iterdir()) == {alpha, beta}

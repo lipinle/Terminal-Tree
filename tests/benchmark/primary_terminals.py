@@ -37,7 +37,11 @@ def smoke(binary, name):
         status = base / "exit"
         title = f"TT-primary-{name}-{os.getpid()}"
         # Test-only shell wrapper; all fixture paths are quoted, no user data.
+        identity = base / "terminal-identity"
         script = " ".join(map(shlex.quote, [binary, "--app", str(fixture)]))
+        if name == "wezterm":
+            script = ('printf "%s\\n" "$TERM_PROGRAM" "$TERM" "$WEZTERM_PANE" '
+                      '"$WEZTERM_UNIX_SOCKET" > ' + shlex.quote(str(identity)) + "; " + script)
         script += "; rc=$?; printf '%s' \"$rc\" > " + shlex.quote(str(status))
         script += "; exit \"$rc\""
         runner = ["/usr/bin/script", "-q", "-e", "-f", "-c", script, str(transcript)]
@@ -138,23 +142,38 @@ def smoke(binary, name):
                     wait(lambda: len(tabs()) == 1, "Kitty external tab did not close")
                     print("TT_PRIMARY_KITTY_TAB current directory passed")
                 if name == "wezterm":
-                    # Use only the isolated GUI instance for the oracle.
+                    # Use the exact GUI socket inherited by the application.
+                    program, term, pane, wez_socket = identity.read_text().splitlines()
+                    assert pane.isdigit() and Path(wez_socket).is_socket()
+                    print(f"TT_WEZTERM_IDENTITY program={program!r} term={term!r} pane={pane}")
+                    cli_env = dict(env, WEZTERM_UNIX_SOCKET=wez_socket)
+
                     def panes():
                         return json.loads(subprocess.check_output(
                             ["wezterm", "--config-file", str(config), "cli", "list",
-                             "--format", "json"], env=env, text=True, timeout=5))
+                             "--format", "json"], env=cli_env, text=True, timeout=5))
 
                     initial = panes()
                     assert len(initial) == 1
                     xdo("key", "--clearmodifiers", "ctrl+y")
-                    opened = wait(lambda: panes() if len(panes()) == 2 else None,
-                                  "WezTerm external tab not created")
+                    try:
+                        opened = wait(lambda: panes() if len(panes()) == 2 else None,
+                                      "WezTerm external tab not created")
+                    except TimeoutError:
+                        import re
+                        # Diagnostic only: retain the visible error line without dumping environment.
+                        cleaned = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b" ",
+                                         transcript.read_bytes())
+                        for marker in (b"WezTerm:", b"WezTerm refused", b"wezterm executable"):
+                            if marker in cleaned:
+                                print(repr(cleaned[cleaned.rfind(marker):][:160]), file=sys.stderr)
+                        raise
                     child = next(p for p in opened if p["pane_id"] != initial[0]["pane_id"])
                     from urllib.parse import unquote, urlparse
                     assert Path(unquote(urlparse(child["cwd"]).path)) == fixture
                     subprocess.check_call(
                         ["wezterm", "--config-file", str(config), "cli", "kill-pane",
-                         "--pane-id", str(child["pane_id"])], env=env, timeout=5)
+                         "--pane-id", str(child["pane_id"])], env=cli_env, timeout=5)
                     wait(lambda: len(panes()) == 1, "WezTerm external tab did not close")
                     print("TT_PRIMARY_WEZTERM_TAB current directory passed")
                 xdo("key", "--clearmodifiers", "q")

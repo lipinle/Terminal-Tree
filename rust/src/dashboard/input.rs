@@ -169,9 +169,17 @@ impl State {
                 && self.location.is_none()
                 && self.expanded_tree.is_none())
         {
-            self.frame_cache.invalidate();
+            let pure_filter_edit = searching
+                && matches!(&event, Event::Key(k)
+                    if (k.modifiers == KeyModifiers::NONE || k.modifiers == KeyModifiers::SHIFT)
+                        && matches!(k.code, KeyCode::Char(_) | KeyCode::Backspace
+                            | KeyCode::Enter | KeyCode::Esc));
+            if !pure_filter_edit {
+                self.frame_cache.invalidate();
+            }
             #[cfg(feature = "native-ops")]
             {
+                self.grid_icons.clear()?;
                 self.graphics_slot.clear()?;
                 self.graphics_placed = false;
             }

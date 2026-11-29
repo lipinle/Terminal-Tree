@@ -222,6 +222,103 @@ impl Slot {
         out.flush()
     }
 }
+/// Fixed-size original bitmap artwork. No image decoding or file IO.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GridIcon {
+    pub x: u16,
+    pub y: u16,
+    pub folder: bool,
+    pub tint: [u8; 3],
+    pub background: [u8; 3],
+}
+
+impl GridIcon {
+    fn pixels(self) -> Vec<u8> {
+        const WIDTH: usize = 48;
+        const HEIGHT: usize = 32;
+        let mut rgb = Vec::with_capacity(WIDTH * HEIGHT * 3);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let inside = if self.folder {
+                    ((4..44).contains(&x) && (10..29).contains(&y))
+                        || ((4..22).contains(&x) && (5..10).contains(&y))
+                } else {
+                    ((12..36).contains(&x) && (4..29).contains(&y))
+                        && !(x >= 30 && y < 10 && x - 30 > y - 4)
+                };
+                let pixel = if inside {
+                    let edge = if self.folder { y == 10 } else { y == 4 };
+                    let light = if edge { 24 } else { 0 };
+                    self.tint.map(|v| v.saturating_add(light))
+                } else {
+                    self.background
+                };
+                rgb.extend_from_slice(&pixel);
+            }
+        }
+        rgb
+    }
+}
+
+pub const MAX_GRID_ICONS: usize = 32;
+
+pub fn grid_enabled() -> bool {
+    std::env::var("TT_GRID_GRAPHICS").as_deref() == Ok("1")
+        && backend() == Backend::Kitty
+        && std::env::var_os("SSH_CONNECTION").is_none()
+        && std::env::var_os("SSH_TTY").is_none()
+}
+
+/// Keep only a bounded visible tile set. Delete only our own image IDs.
+#[derive(Default)]
+pub struct GridIcons {
+    placed: Vec<(GridIcon, Slot)>,
+}
+
+impl GridIcons {
+    pub fn clear(&mut self) -> io::Result<()> {
+        for (_, slot) in &mut self.placed {
+            slot.clear()?;
+        }
+        self.placed.clear();
+        Ok(())
+    }
+
+    pub fn present(&mut self, icons: &[GridIcon]) -> io::Result<()> {
+        if icons.len() > MAX_GRID_ICONS {
+            return Err(io::Error::other("grid image limit exceeded"));
+        }
+        while self.placed.len() > icons.len() {
+            if let Some((_, mut slot)) = self.placed.pop() {
+                slot.clear()?;
+            }
+        }
+        for (index, icon) in icons.iter().enumerate() {
+            if self
+                .placed
+                .get(index)
+                .is_some_and(|(old, slot)| old == icon && slot.visible)
+            {
+                continue;
+            }
+            if index == self.placed.len() {
+                self.placed.push((*icon, Slot::new(256 + index as u32)));
+            }
+            let (old, slot) = &mut self.placed[index];
+            slot.clear()?;
+            let mut buf = Vec::new();
+            queue!(buf, MoveTo(icon.x, icon.y))?;
+            encode(&mut buf, slot.id, 48, 32, &icon.pixels(), 6, 2)?;
+            slot.visible = true;
+            let mut out = io::stdout().lock();
+            out.write_all(&buf)?;
+            out.flush()?;
+            *old = *icon;
+        }
+        Ok(())
+    }
+}
+
 impl Drop for Slot {
     fn drop(&mut self) {
         let _ = self.clear();
@@ -230,6 +327,24 @@ impl Drop for Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn generated_grid_pixels_are_bounded_and_deterministic() {
+        for folder in [false, true] {
+            let icon = GridIcon {
+                x: 20,
+                y: 4,
+                folder,
+                tint: [220, 160, 40],
+                background: [24, 25, 27],
+            };
+            let rgb = icon.pixels();
+            assert_eq!(rgb.len(), 48 * 32 * 3);
+            assert_eq!(&rgb[..3], &icon.background);
+            assert!(rgb.chunks_exact(3).any(|p| p == icon.tint));
+            assert_eq!(rgb, icon.pixels());
+        }
+    }
+
     #[test]
     fn conservative_backend_selection() {
         use Backend::*;

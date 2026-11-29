@@ -332,6 +332,7 @@ impl State {
         if self.dual {
             #[cfg(feature = "native-ops")]
             {
+                self.grid_icons.clear()?;
                 self.suspend_visual_preview();
                 self.graphics_slot.clear()?;
                 self.graphics_placed = false;
@@ -387,6 +388,7 @@ impl State {
             }
             #[cfg(feature = "native-ops")]
             {
+                self.grid_icons.clear()?;
                 self.suspend_visual_preview();
                 self.graphics_slot.clear()?;
                 self.graphics_placed = false;
@@ -611,6 +613,11 @@ impl State {
         }
         self.frame_cache.present(out, w, h, self.prefs.background)?;
         #[cfg(feature = "native-ops")]
+        {
+            let icons = self.bitmap_grid(model, l, cells, start..end);
+            self.grid_icons.present(&icons)?;
+        }
+        #[cfg(feature = "native-ops")]
         if l.preview > 0
             && self.visual_bitmap
             && !self.graphics_placed
@@ -652,6 +659,70 @@ impl State {
             }
         }
         Ok(())
+    }
+
+    #[cfg(feature = "native-ops")]
+    fn bitmap_grid(
+        &self,
+        model: &Model,
+        layout: Layout,
+        cells: Cells,
+        range: std::ops::Range<usize>,
+    ) -> Vec<crate::native_graphics::GridIcon> {
+        use crate::native_graphics::{grid_enabled, GridIcon, MAX_GRID_ICONS};
+        if self.view != View::Grid
+            || !grid_enabled()
+            || !self.prefs.show_icons
+            || !self.prefs.file_colors
+            || self.icons == crate::file_icons::Style::Ascii
+            || cells.width < 9
+            || cells.stride < 4
+        {
+            return Vec::new();
+        }
+        let start = range.start;
+        range
+            .enumerate()
+            .filter_map(|(offset, index)| {
+                let entry = model.entries.get(index)?;
+                if entry.symlink {
+                    return None;
+                }
+                let bg = if index == model.selected {
+                    self.prefs.selection
+                } else {
+                    self.prefs.background
+                };
+                let Color::Rgb { r, g, b } = bg else {
+                    return None;
+                };
+                let x = layout.first()
+                    + (offset % cells.columns) as u16 * cells.width
+                    + (cells.width - 1 - 6) / 2;
+                let y = 4 + ((index - start) / cells.columns * cells.stride) as u16;
+                if y.saturating_add(4) > layout.height.saturating_sub(3) {
+                    return None;
+                }
+                let tint = if entry.directory {
+                    match entry.path.file_name().and_then(|name| name.to_str()) {
+                        Some("Downloads") => [38, 170, 156],
+                        Some("Desktop" | "Documents" | "Pictures") => [67, 147, 220],
+                        Some("Music" | "Videos") => [165, 106, 213],
+                        _ => [246, 190, 66],
+                    }
+                } else {
+                    [176, 194, 208]
+                };
+                Some(GridIcon {
+                    x,
+                    y,
+                    folder: entry.directory,
+                    tint,
+                    background: [r, g, b],
+                })
+            })
+            .take(MAX_GRID_ICONS)
+            .collect()
     }
 
     fn draw_sidebar(

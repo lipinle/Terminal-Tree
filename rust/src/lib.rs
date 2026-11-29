@@ -183,11 +183,11 @@ fn scan_with_limit(
         if !hidden && raw.as_encoded_bytes().starts_with(b".") {
             continue;
         }
-        let name = display_name(&raw);
         let sort_name = raw.to_string_lossy().to_lowercase();
         if !sort_name.contains(&query) {
             continue;
         }
+        let name = display_name(&raw);
         let p = item.path();
         // For name/type sorting, avoid stat for regular directory entries.
         let ty = item.file_type()?;
