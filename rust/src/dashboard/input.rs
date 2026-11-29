@@ -737,6 +737,14 @@ impl State {
     }
 
     fn handle_view_shortcut(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Press && key.modifiers == KeyModifiers::ALT && !self.dual {
+            match key.code {
+                KeyCode::Char('=') => self.zoom = (self.zoom + 1).min(3),
+                KeyCode::Char('-') => self.zoom = self.zoom.saturating_sub(1).max(1),
+                _ => return false,
+            }
+            return true;
+        }
         if key.kind != KeyEventKind::Press
             || (key.modifiers != KeyModifiers::NONE && key.modifiers != KeyModifiers::CONTROL)
         {
@@ -1109,7 +1117,10 @@ impl State {
         writable: bool,
     ) -> io::Result<Option<Event>> {
         let h = l.height;
-        if mouse.kind == MouseEventKind::Down(MouseButton::Left) && mouse.row == 0 {
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && mouse.row == 0
+            && mouse.modifiers == KeyModifiers::NONE
+        {
             if mouse.column < 13 && mouse.modifiers == KeyModifiers::NONE {
                 self.side_focus = false;
                 let Some(selected) = self.menu(None, writable)? else {
@@ -1521,6 +1532,26 @@ mod tests {
         let mut state = State::new(None);
         let l = Layout::new(120, 26, true);
         let cut = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        for mods in [
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ] {
+            assert_eq!(
+                state
+                    .handle_key_input(KeyEvent::new(KeyCode::Char('x'), mods), &mut model, l, true)
+                    .unwrap(),
+                None
+            );
+        }
+        let repeat = KeyEvent::new_with_kind(
+            KeyCode::Char('x'),
+            KeyModifiers::CONTROL,
+            KeyEventKind::Repeat,
+        );
+        assert_eq!(
+            state.handle_key_input(repeat, &mut model, l, true).unwrap(),
+            None
+        );
         assert_eq!(
             state.handle_key_input(cut, &mut model, l, false).unwrap(),
             None
@@ -1545,6 +1576,28 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn zoom_shortcuts_are_bounded_and_ignore_repeat() {
+        let mut state = State::new(None);
+        let increase = KeyEvent::new(KeyCode::Char('='), KeyModifiers::ALT);
+        let decrease = KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT);
+        for _ in 0..5 {
+            assert!(state.handle_view_shortcut(increase));
+        }
+        assert_eq!(state.zoom, 3);
+        for _ in 0..5 {
+            assert!(state.handle_view_shortcut(decrease));
+        }
+        assert_eq!(state.zoom, 1);
+        let repeat = KeyEvent::new_with_kind(
+            KeyCode::Char('='),
+            KeyModifiers::ALT,
+            KeyEventKind::Repeat,
+        );
+        assert!(!state.handle_view_shortcut(repeat));
+        assert_eq!(state.zoom, 1);
     }
 
     #[test]

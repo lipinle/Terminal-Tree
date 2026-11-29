@@ -129,7 +129,7 @@ fn parse_mounts(bytes: &[u8]) -> io::Result<Vec<Mount>> {
     require(!out.is_empty(), "mount table unavailable")?;
     Ok(out)
 }
-fn mount_id(f: &File) -> io::Result<u64> {
+pub(super) fn mount_id(f: &File) -> io::Result<u64> {
     use std::os::fd::AsRawFd;
     let info = fs::read_to_string(format!("/proc/self/fdinfo/{}", f.as_raw_fd()))?;
     info.lines()

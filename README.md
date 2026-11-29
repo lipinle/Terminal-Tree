@@ -203,6 +203,7 @@ Review the displayed paths before confirming an operation. The journal is not a 
 | Alt+M | Guided terminal controls (without taking raw shell focus) |
 | F10 / Shift+F10 | Menu / context menu |
 | Ctrl+O / Ctrl+R | Focus panel / resize panels |
+| Alt+= / Alt+- | Zoom in / out in single-pane views |
 | Alt+S | Start or close persistent Bash session |
 | Alt+G / Ctrl+P | Git manager / companion tools |
 | Ctrl+K / Ctrl+, | Command palette / settings |

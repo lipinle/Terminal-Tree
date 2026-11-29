@@ -19,6 +19,10 @@ fn mount_policy_and_real_enospc() {
     assert!(e.destination(&external).is_err());
     assert!(e.destination(&external.join("nested/forbidden")).is_err());
     assert!(e.review(&external.join("nested")).is_err());
+    let scoped = Engine::new(&external, &journal).unwrap();
+    assert!(scoped.destination(&external.join("nested/forbidden")).is_err());
+    assert!(scoped.create(&external.join("nested/forbidden"), false).is_err());
+    assert!(!external.join("nested/forbidden").exists());
     let dest = external.join("small");
     assert!(e
         .transfer(&e.review(&source).unwrap(), &dest, Transfer::Move)

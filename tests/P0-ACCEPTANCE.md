@@ -26,3 +26,7 @@ Candidate validation, not a claim of certification. Keep 3.0.0 as the stable rel
 Push the candidate to a release-candidate/* branch. Review every required workflow on its exact SHA. After manual validation, bump the intended stable version in Cargo.toml and Cargo.lock, update release notes, then repeat the complete matrix on that SHA. Manually run Release preflight on that branch after the checks finish. It creates a verified package artifact only; it does not merge, tag or publish. The historical v3.0.0 tag preserves its original publication workflow.
 
 Keep optional graphics source-only until the separate redistribution audit. Never interpret a passing test matrix as a guarantee against arbitrary concurrent same-user processes or hardware failure. Do not publish solely because a workflow completed.
+
+## Focused review follow-up
+
+The initial 21 CI jobs and 77 VM power-cut cases passed on c6bf3a0. The follow-up adds regression coverage for workspace replacement immediately before publication, nested scoped mounts, combined/repeated write shortcuts and keyboard/menu access to the existing single-pane zoom. Descriptor revalidation reduces race windows; it is not a guarantee against arbitrary concurrent same-user changes. Re-run all candidate tests on the new commit. Complete command-by-command input acceptance and an independent security review remain open, as does manual Linux Mint validation.

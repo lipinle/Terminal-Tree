@@ -454,9 +454,7 @@ fn choose_with_navigation(
             if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
                 return Ok(None);
             }
-            if k.modifiers
-                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-            {
+            if k.modifiers != KeyModifiers::NONE {
                 continue;
             }
             match k.code {

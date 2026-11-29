@@ -400,6 +400,33 @@ fn kernel_copy_preserves_sparse_bytes_and_empty_file() {
 }
 
 #[test]
+fn workspace_replacement_at_commit_preserves_original_and_refuses_publication() {
+    for kind in [Transfer::Copy, Transfer::Move] {
+        let f = Fixture::new();
+        let e = f.engine();
+        let source = f.root.join("source");
+        let destination = f.root.join("destination");
+        let moved = f.base.join("moved-workspace");
+        fs::write(&source, b"original").unwrap();
+        let review = e.review(&source).unwrap();
+        let result = e.transfer_with(&review, &destination, kind, &mut |point| {
+            if point == "transfer-commit" {
+                fs::rename(&f.root, &moved)?;
+                fs::create_dir(&f.root)?;
+                fs::write(f.root.join("source"), b"unrelated")?;
+            }
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert!(!destination.exists());
+        assert!(!moved.join("destination").exists());
+        assert_eq!(fs::read(moved.join("source")).unwrap(), b"original");
+        assert_eq!(fs::read(&source).unwrap(), b"unrelated");
+        assert_eq!(e.pending().unwrap().len(), 1);
+    }
+}
+
+#[test]
 fn journal_replacement_stops_before_publish() {
     let f = Fixture::new();
     let e = f.engine();

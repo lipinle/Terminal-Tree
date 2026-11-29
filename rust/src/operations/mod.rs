@@ -324,7 +324,31 @@ impl Engine {
         if let Some(p) = &self.personal {
             p.parent(path)
         } else {
-            policy::open_absolute_dir(path.parent().ok_or_else(|| fail("missing parent"))?)
+            let parent = path.parent().ok_or_else(|| fail("missing parent"))?;
+            let relative = parent
+                .strip_prefix(&self.root)
+                .map_err(|_| fail("outside workspace"))?;
+            let mut dir = policy::open_absolute_dir(&self.root)?;
+            require(dir_id(&dir)? == self.root_identity, "workspace replaced")?;
+            let mount = policy::mount_id(&dir)?;
+            for component in relative.components() {
+                let Component::Normal(name) = component else {
+                    return Err(fail("non-normal workspace path"));
+                };
+                dir = rx::openat(
+                    &dir,
+                    name,
+                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                    Mode::empty(),
+                )?
+                .into();
+                require(policy::mount_id(&dir)? == mount, "nested workspace mount refused")?;
+            }
+            require(
+                dir_id(&policy::open_absolute_dir(&self.root)?)? == self.root_identity,
+                "workspace replaced",
+            )?;
+            Ok(dir)
         }
     }
     fn check_parent(&self, path: &Path, pinned: &File) -> io::Result<()> {
@@ -614,6 +638,8 @@ impl Engine {
             )?;
         }
         checkpoint("transfer-prepare")?;
+        self.check_parent(&review.path, &src_parent)?;
+        self.check_parent(&dst, &dest_parent)?;
         self.log(
             &id,
             if copy && allow_time_rounding {
@@ -654,6 +680,16 @@ impl Engine {
             stage.sync_all()?;
             dest_parent.sync_all()?;
             checkpoint("transfer-commit")?;
+            self.check_journal()?;
+            self.check_parent(&review.path, &src_parent)?;
+            self.check_parent(&dst, &dest_parent)?;
+            reject_mounts(&stage_path)?;
+            require(
+                dir_id(&open_dir(&fd_path(&dest_parent).join(&stage_name))?)? == dir_id(&stage)?
+                    && snapshot(&payload)? == staged,
+                "verified stage changed before commit",
+            )?;
+            self.check_identity(review)?;
             rx::renameat_with(
                 &stage,
                 "payload",
@@ -691,6 +727,10 @@ impl Engine {
             }
             self.check_journal()?;
             checkpoint("transfer-commit")?;
+            self.check_journal()?;
+            self.check_identity(review)?;
+            self.check_parent(&review.path, &src_parent)?;
+            self.check_parent(&dst, &dest_parent)?;
             rx::renameat_with(
                 &src_parent,
                 src_name,

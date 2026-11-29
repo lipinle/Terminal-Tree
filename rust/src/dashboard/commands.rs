@@ -137,6 +137,12 @@ impl State {
             ));
             commands.push(("Hex preview (Shift+F8)", KeyCode::F(8), KeyModifiers::SHIFT));
         }
+        if category == 2 && !self.dual {
+            commands.extend([
+                ("Zoom in (Alt+=)", KeyCode::Char('='), KeyModifiers::ALT),
+                ("Zoom out (Alt+-)", KeyCode::Char('-'), KeyModifiers::ALT),
+            ]);
+        }
         if category == 3 {
             commands.insert(
                 0,
