@@ -236,6 +236,7 @@ impl State {
     fn appearance(&mut self) -> io::Result<()> {
         let mut selected = 0;
         loop {
+            crate::ui_components::set_dialog_palette(&self.prefs);
             let labels = [
                 "Terminal defaults".into(),
                 "Dark theme".into(),
@@ -441,6 +442,7 @@ impl State {
     pub(super) fn settings_center(&mut self, model: &mut Model) -> io::Result<()> {
         let mut selected = 0;
         loop {
+            crate::ui_components::set_dialog_palette(&self.prefs);
             let labels = [
                 "Appearance / text and colors".into(),
                 "Icons / style and import".into(),

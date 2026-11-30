@@ -345,6 +345,7 @@ impl State {
         status: DrawStatus<'_>,
         marked: impl Fn(&std::path::Path) -> bool,
     ) -> io::Result<()> {
+        crate::ui_components::set_dialog_palette(&self.prefs);
         if self.dual {
             #[cfg(feature = "native-ops")]
             {

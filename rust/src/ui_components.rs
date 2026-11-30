@@ -97,10 +97,25 @@ pub(crate) fn readable_ink(foreground: Color, background: Color) -> Color {
     }
 }
 
-pub(crate) fn dialog_palette() -> (Color, Color, Color, Color) {
-    let prefs = crate::app_settings::Preferences::default();
+type DialogPalette = (Color, Color, Color, Color);
+
+thread_local! {
+    static ACTIVE_PALETTE: std::cell::Cell<Option<DialogPalette>> = const { std::cell::Cell::new(None) };
+}
+
+fn palette_for(prefs: &crate::app_settings::Preferences) -> DialogPalette {
     let panel = surface(prefs.background, prefs.foreground);
     (prefs.foreground, panel, prefs.selection, prefs.accent)
+}
+
+pub(crate) fn set_dialog_palette(prefs: &crate::app_settings::Preferences) {
+    ACTIVE_PALETTE.with(|value| value.set(Some(palette_for(prefs))));
+}
+
+pub(crate) fn dialog_palette() -> DialogPalette {
+    ACTIVE_PALETTE
+        .with(std::cell::Cell::get)
+        .unwrap_or_else(|| palette_for(&crate::app_settings::Preferences::default()))
 }
 
 #[cfg(test)]
@@ -129,6 +144,18 @@ mod tests {
             width: 2,
         }
         .fit(u16::MAX));
+    }
+
+    #[test]
+    fn modal_palette_follows_preferences_on_the_ui_thread() {
+        let original = dialog_palette();
+        let prefs = crate::app_settings::Preferences {
+            foreground: Color::Rgb { r: 5, g: 5, b: 5 },
+            ..Default::default()
+        };
+        set_dialog_palette(&prefs);
+        assert_eq!(dialog_palette(), palette_for(&prefs));
+        ACTIVE_PALETTE.with(|value| value.set(Some(original)));
     }
 
     #[test]

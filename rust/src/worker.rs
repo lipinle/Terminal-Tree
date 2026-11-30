@@ -3,7 +3,7 @@ use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
-    style::Print,
+    style::{Print, ResetColor},
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -143,6 +143,17 @@ fn progress_rows(height: u16) -> (bool, bool, bool, Option<u16>) {
     )
 }
 
+fn progress_summary(done: usize, total: usize, phase: &str, width: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let label = format!("{done}/{total} items processed | {phase}");
+    if total == 0 || width.saturating_sub(label.width()) < 12 {
+        return crate::clip(&label, width);
+    }
+    let cells = (width - label.width() - 3).min(24);
+    let filled = ((done.min(total) as u128 * cells as u128) / total as u128) as usize;
+    format!("{label} [{}{}]", "#".repeat(filled), "-".repeat(cells - filled))
+}
+
 const CANCEL: &str = "[Cancel]";
 
 fn cancellation_input(event: &Event, drawn: Option<(u16, u16)>) -> bool {
@@ -212,22 +223,34 @@ fn run_modal<T: Send>(
                         )
                     };
                     let mut out = io::stdout().lock();
-                    queue!(
-                        out,
-                        MoveTo(0, 0),
-                        Clear(ClearType::All),
-                        Print(super::clip(title, width))
+                    queue!(out, ResetColor, MoveTo(0, 0), Clear(ClearType::All))?;
+                    let (foreground, panel, selection, _) = crate::ui_components::dialog_palette();
+                    crate::ui_components::CellBand {
+                        x: 0,
+                        y: 0,
+                        width: w.saturating_sub(1),
+                    }
+                    .paint(
+                        &mut out,
+                        title,
+                        crate::ui_components::readable_ink(foreground, selection),
+                        selection,
                     )?;
+                    queue!(out, ResetColor)?;
                     let (summary, item, bytes, footer) = progress_rows(h);
                     if summary {
-                        queue!(
-                            out,
-                            MoveTo(0, 1),
-                            Print(super::clip(
-                                &format!("{done}/{total} items processed | {phase}"),
-                                width
-                            ))
+                        crate::ui_components::CellBand {
+                            x: 0,
+                            y: 1,
+                            width: w.saturating_sub(1),
+                        }
+                        .paint(
+                            &mut out,
+                            &progress_summary(done, total, phase, width),
+                            crate::ui_components::readable_ink(foreground, panel),
+                            panel,
                         )?;
+                        queue!(out, ResetColor)?;
                     }
                     if item {
                         queue!(out, MoveTo(0, 2), Print(super::clip(&label, width)))?;
@@ -237,26 +260,29 @@ fn run_modal<T: Send>(
                     }
                     let cancelled = p.cancel.load(Ordering::Acquire);
                     if let Some(row) = footer {
-                        queue!(
-                            out,
-                            MoveTo(0, row),
-                            Print(super::clip(
-                                if cancelled {
-                                    if committing {
-                                        "Cancel requested; finishing committed item safely"
-                                    } else {
-                                        "Cancel requested; waiting for safe checkpoint"
-                                    }
-                                } else {
-                                    if read_only {
-                                        "[Cancel] | Esc / Ctrl+C: cancel search"
-                                    } else {
-                                        "[Cancel] | Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
-                                    }
-                                },
-                                width
-                            ))
+                        let hint = if cancelled {
+                            if committing {
+                                "Cancel requested; finishing committed item safely"
+                            } else {
+                                "Cancel requested; waiting for safe checkpoint"
+                            }
+                        } else if read_only {
+                            "[Cancel] | Esc / Ctrl+C: cancel search"
+                        } else {
+                            "[Cancel] | Esc / Ctrl+C: request cancellation; commit cannot be interrupted"
+                        };
+                        crate::ui_components::CellBand {
+                            x: 0,
+                            y: row,
+                            width: w.saturating_sub(1),
+                        }
+                        .paint(
+                            &mut out,
+                            hint,
+                            crate::ui_components::readable_ink(foreground, selection),
+                            selection,
                         )?;
+                        queue!(out, ResetColor)?;
                     }
                     out.flush()?;
                     drawn_cancel = (!cancelled && footer.is_some()).then_some((w, h));
@@ -314,6 +340,19 @@ mod tests {
         }));
         assert!(result.is_err());
         assert!(p.state.is_poisoned());
+    }
+
+    #[test]
+    fn item_progress_is_bounded_and_does_not_invent_completion() {
+        use unicode_width::UnicodeWidthStr;
+        for width in 0..120 {
+            for (done, total) in [(0, 0), (0, 10), (5, 10), (10, 10), (11, 10)] {
+                assert!(progress_summary(done, total, "copy", width).width() <= width);
+            }
+        }
+        assert!(!progress_summary(0, 0, "scan", 100).contains('['));
+        assert!(progress_summary(0, 10, "copy", 100).contains("[------------------------]"));
+        assert!(progress_summary(10, 10, "copy", 100).contains("[########################]"));
     }
 
     #[test]
