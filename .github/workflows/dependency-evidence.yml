@@ -12,12 +12,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 3
       - name: Resolve optional lockfiles and collect dependency metadata
         run: |
           set -euo pipefail
           mkdir -p dependency-evidence
           git rev-parse HEAD > dependency-evidence/AUDIT-COMMIT
-          git rev-parse HEAD^ > dependency-evidence/CANDIDATE-COMMIT
+          git merge-base --is-ancestor edef31ca508baa2bd623bd8ebe2c82edf1d95d52 HEAD
+          test "$(git diff --name-only edef31ca508baa2bd623bd8ebe2c82edf1d95d52 HEAD)" = .github/workflows/dependency-evidence.yml
+          printf '%s\n' edef31ca508baa2bd623bd8ebe2c82edf1d95d52 > dependency-evidence/CANDIDATE-COMMIT
           rustup run stable cargo --version > dependency-evidence/CARGO-VERSION
           rustup run stable rustc --version > dependency-evidence/RUSTC-VERSION
           for component in visual-preview x11-overlay; do
