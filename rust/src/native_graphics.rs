@@ -231,12 +231,86 @@ impl Slot {
         out.flush()
     }
 }
+/// Original pictograms for standard folders, independent of desktop icon packs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderMark {
+    Plain,
+    Desktop,
+    Document,
+    Download,
+    Music,
+    Picture,
+    Video,
+    Public,
+    Template,
+}
+
+impl FolderMark {
+    pub fn for_name(name: &str) -> Self {
+        match name {
+            "Desktop" => Self::Desktop,
+            "Documents" => Self::Document,
+            "Downloads" => Self::Download,
+            "Music" => Self::Music,
+            "Pictures" => Self::Picture,
+            "Videos" => Self::Video,
+            "Public" => Self::Public,
+            "Templates" => Self::Template,
+            _ => Self::Plain,
+        }
+    }
+
+    fn ink(self, x: usize, y: usize) -> bool {
+        if !(16..32).contains(&x) || !(12..26).contains(&y) {
+            return false;
+        }
+        let x = x - 16;
+        let y = y - 12;
+        match self {
+            Self::Plain => false,
+            Self::Desktop => {
+                (y <= 8 && (x <= 1 || x >= 14 || y == 0 || y == 8))
+                    || (y >= 9 && (7..=8).contains(&x))
+                    || (y == 12 && (4..=11).contains(&x))
+            }
+            Self::Document => (2..14).contains(&x) && matches!(y, 2 | 5 | 8 | 11),
+            Self::Download => {
+                ((7..=8).contains(&x) && y < 9)
+                    || ((5..=10).contains(&y) && x.abs_diff(7) == 10 - y)
+                    || (y == 12 && (2..14).contains(&x))
+            }
+            Self::Music => {
+                ((9..=10).contains(&x) && y < 11)
+                    || (y <= 2 && (9..15).contains(&x))
+                    || ((4..11).contains(&x) && (9..13).contains(&y))
+            }
+            Self::Picture => {
+                (x.abs_diff(4) <= y.saturating_sub(6) && y >= 6)
+                    || (x.abs_diff(11) <= y.saturating_sub(4) && y >= 4)
+                    || ((2..=4).contains(&x) && (1..=3).contains(&y))
+            }
+            Self::Video => (4..=11).contains(&x) && y.abs_diff(6) <= 11 - x,
+            Self::Public => {
+                let head = (3..=5).contains(&x) || (10..=12).contains(&x);
+                (head && y < 4)
+                    || ((x.abs_diff(4) <= 3 || x.abs_diff(11) <= 3) && (5..12).contains(&y))
+            }
+            Self::Template => {
+                (2..14).contains(&x)
+                    && (2..12).contains(&y)
+                    && (x <= 3 || x >= 12 || y <= 3 || y >= 10)
+            }
+        }
+    }
+}
+
 /// Fixed-size original bitmap artwork. No image decoding or file IO.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GridIcon {
     pub x: u16,
     pub y: u16,
     pub folder: bool,
+    pub mark: FolderMark,
     pub tint: [u8; 3],
     pub background: [u8; 3],
 }
@@ -256,9 +330,25 @@ impl GridIcon {
                         && !(x >= 30 && y < 10 && x - 30 > y - 4)
                 };
                 let pixel = if inside {
-                    let edge = if self.folder { y == 10 } else { y == 4 };
-                    let light = if edge { 24 } else { 0 };
-                    self.tint.map(|v| v.saturating_add(light))
+                    let light = if self.folder {
+                        if y < 10 {
+                            -24
+                        } else {
+                            24 - (y as i16 - 10) * 2
+                        }
+                    } else {
+                        16 - (y as i16 - 4)
+                    };
+                    if self.folder && self.mark.ink(x, y) {
+                        let contrast = if self.tint[0] > 200 && self.tint[1] > 150 {
+                            65
+                        } else {
+                            245
+                        };
+                        [contrast; 3]
+                    } else {
+                        self.tint.map(|v| (i16::from(v) + light).clamp(0, 255) as u8)
+                    }
                 } else {
                     self.background
                 };
@@ -343,6 +433,7 @@ mod tests {
                 x: 20,
                 y: 4,
                 folder,
+                mark: FolderMark::Plain,
                 tint: [220, 160, 40],
                 background: [24, 25, 27],
             };
@@ -351,6 +442,35 @@ mod tests {
             assert_eq!(&rgb[..3], &icon.background);
             assert!(rgb.chunks_exact(3).any(|p| p == icon.tint));
             assert_eq!(rgb, icon.pixels());
+        }
+    }
+
+    #[test]
+    fn special_folder_art_is_distinct() {
+        let plain = GridIcon {
+            x: 0,
+            y: 0,
+            folder: true,
+            mark: FolderMark::Plain,
+            tint: [38, 170, 156],
+            background: [24, 25, 27],
+        };
+        let marks = [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Music",
+            "Pictures",
+            "Videos",
+            "Public",
+            "Templates",
+        ];
+        for name in marks {
+            let marked = GridIcon {
+                mark: FolderMark::for_name(name),
+                ..plain
+            };
+            assert_ne!(marked.pixels(), plain.pixels());
         }
     }
 

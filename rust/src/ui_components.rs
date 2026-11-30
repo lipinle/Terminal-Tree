@@ -49,7 +49,14 @@ impl CellBand {
 /// A subtle surface distinct from the canvas, respecting custom themes.
 pub(crate) fn surface(background: Color, foreground: Color) -> Color {
     match (background, foreground) {
-        (Color::Rgb { r, g, b }, Color::Rgb { r: fr, g: fg, b: fb }) => {
+        (
+            Color::Rgb { r, g, b },
+            Color::Rgb {
+                r: fr,
+                g: fg,
+                b: fb,
+            },
+        ) => {
             let mix = |base: u8, text: u8| ((u16::from(base) * 15 + u16::from(text)) / 16) as u8;
             Color::Rgb {
                 r: mix(r, fr),

@@ -554,31 +554,29 @@ impl State {
         } else {
             String::new()
         };
-        let status = if self.prefs.status_details
-            && self.view == View::Grid
-            && !writable
-            && clipboard == 0
-            && marked_count == 0
-            && l.width >= 60
-        {
-            format!(
-                "Grid View | Zoom {} | Safety: {safety} | {} items | {disk}",
-                self.zoom,
-                model.entries.len()
-            )
-        } else if self.prefs.status_details && l.width >= 60 {
-            format!(
-                "{} View | Zoom {} | Safety: {safety} | {} items | Clipboard: {clipboard} files | Marked: {marked_count} | {disk}",
-                self.view.name(),
-                self.zoom,
-                model.entries.len()
-            )
+        let primary = format!(
+            "{} View | Zoom {} | Safety: {safety}",
+            self.view.name(),
+            self.zoom
+        );
+        let count = self
+            .expanded_tree
+            .as_ref()
+            .map_or(model.entries.len(), |tree| tree.rows().len());
+        let storage = if disk.is_empty() {
+            format!("{count} items")
         } else {
-            format!(
-                "Safety: {safety} | {} View | Zoom {}",
-                self.view.name(),
-                self.zoom
-            )
+            format!("{count} items | {disk}")
+        };
+        let selection = if !writable && clipboard == 0 && marked_count == 0 {
+            String::new()
+        } else {
+            format!("Clipboard: {clipboard} files | Marked: {marked_count}")
+        };
+        let segments = if self.prefs.status_details {
+            super::view::status_segments(l.width, &primary, &storage, &selection)
+        } else {
+            super::view::status_segments(l.width, &primary, "", "")
         };
         let detail = if self.expanded_tree.is_some() {
             format!("Expanded tree: {message}")
@@ -598,13 +596,21 @@ impl State {
             y: h - 3,
             width: l.width,
         }
-        .paint(&mut out, &status, self.prefs.foreground, panel)?;
+        .paint(&mut out, "", self.prefs.foreground, panel)?;
+        for (x, text) in segments {
+            queue!(out, MoveTo(x, h - 3), Print(text))?;
+        }
         CellBand {
             x: 0,
             y: h - 2,
             width: l.width,
         }
-        .paint(&mut out, &detail, self.prefs.foreground, self.prefs.background)?;
+        .paint(
+            &mut out,
+            &detail,
+            self.prefs.foreground,
+            self.prefs.background,
+        )?;
         queue!(
             out,
             MoveTo(0, h - 1),
@@ -690,7 +696,7 @@ impl State {
         cells: Cells,
         range: std::ops::Range<usize>,
     ) -> Vec<crate::native_graphics::GridIcon> {
-        use crate::native_graphics::{grid_enabled, GridIcon, MAX_GRID_ICONS};
+        use crate::native_graphics::{grid_enabled, FolderMark, GridIcon, MAX_GRID_ICONS};
         if self.view != View::Grid
             || !grid_enabled()
             || !self.prefs.show_icons
@@ -727,8 +733,11 @@ impl State {
                 let tint = if entry.directory {
                     match entry.path.file_name().and_then(|name| name.to_str()) {
                         Some("Downloads") => [38, 170, 156],
-                        Some("Desktop" | "Documents" | "Pictures") => [67, 147, 220],
-                        Some("Music" | "Videos") => [165, 106, 213],
+                        Some("Desktop" | "Pictures") => [42, 133, 202],
+                        Some("Documents") => [113, 144, 167],
+                        Some("Music") => [192, 103, 152],
+                        Some("Videos") => [155, 100, 218],
+                        Some("Templates") => [78, 144, 188],
                         _ => [246, 190, 66],
                     }
                 } else {
@@ -738,6 +747,13 @@ impl State {
                     x,
                     y,
                     folder: entry.directory,
+                    mark: FolderMark::for_name(
+                        entry
+                            .path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or(""),
+                    ),
                     tint,
                     background: [r, g, b],
                 })
@@ -934,6 +950,22 @@ impl State {
                 let mark = if marked(&e.path) { "[x] " } else { "" };
                 let width = usize::from(cells.width.saturating_sub(1));
                 let rows = cells.stride.min(usize::from(h - 3 - y));
+                if selected {
+                    // Paint the entire clickable tile, including blank name rows.
+                    for row in 0..rows {
+                        CellBand {
+                            x,
+                            y: y + row as u16,
+                            width: width as u16,
+                        }
+                        .paint(out, "", self.prefs.foreground, self.prefs.selection)?;
+                    }
+                    queue!(
+                        out,
+                        MoveTo(x, y),
+                        SetForegroundColor(self.prefs.foreground)
+                    )?;
+                }
                 if rows <= 1 {
                     queue!(
                         out,

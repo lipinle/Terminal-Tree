@@ -162,6 +162,37 @@ pub(super) fn grid_name_lines(name: &str, width: usize, rows: usize) -> Vec<Stri
     lines
 }
 
+/// Fit whole status groups; prefer safety/view, then selection, then storage.
+pub(super) fn status_segments(
+    width: u16,
+    primary: &str,
+    storage: &str,
+    selection: &str,
+) -> Vec<(u16, String)> {
+    use unicode_width::UnicodeWidthStr;
+    let width = usize::from(width);
+    let primary = crate::clip(primary, width);
+    let used = primary.width();
+    let mut segments = vec![(0, primary)];
+    let selection_width = selection.width();
+    let has_selection = !selection.is_empty() && used + 2 + selection_width <= width;
+    let right = if has_selection {
+        let x = width - selection_width;
+        segments.push((x as u16, selection.to_owned()));
+        x
+    } else {
+        width
+    };
+    let storage_width = storage.width();
+    if !storage.is_empty() && used + 2 + storage_width + 2 <= right {
+        let x = ((width.saturating_sub(storage_width)) / 2)
+            .clamp(used + 2, right - storage_width - 2);
+        segments.push((x as u16, storage.to_owned()));
+    }
+    segments.sort_unstable_by_key(|(x, _)| *x);
+    segments
+}
+
 /// Three-stop zoom control, using the same bounds for drawing and input.
 pub(super) fn zoom_control(width: u16, zoom: usize) -> Option<(u16, String)> {
     (width >= 60).then(|| {
@@ -236,22 +267,20 @@ pub(super) fn draw_toolbar(
     };
     let mut x = start;
     for (name, label) in TOOLBAR {
-        queue!(out, MoveTo(x, 1))?;
-        if name == view.name() {
-            queue!(
-                out,
-                SetBackgroundColor(prefs.selection),
-                SetForegroundColor(prefs.accent)
-            )?;
-        }
-        queue!(
-            out,
-            Print(label),
-            SetForegroundColor(prefs.foreground),
-            SetBackgroundColor(prefs.background)
-        )?;
-        x += label.len() as u16 + 1;
+        let band = crate::ui_components::CellBand {
+            x,
+            y: 1,
+            width: label.len() as u16,
+        };
+        let background = if name == view.name() {
+            prefs.selection
+        } else {
+            crate::ui_components::surface(prefs.background, prefs.foreground)
+        };
+        band.paint(out, label, prefs.foreground, background)?;
+        x += band.width + 1;
     }
+    queue!(out, SetBackgroundColor(prefs.background))?;
     Ok(start.saturating_sub(1))
 }
 
@@ -285,6 +314,24 @@ mod tests {
                 assert_eq!(center_cell(&line, width).width(), width);
             }
         }
+    }
+
+    #[test]
+    fn status_groups_do_not_overlap_or_cut_safety_labels() {
+        use unicode_width::UnicodeWidthStr;
+        for width in 0..180 {
+            let groups = status_segments(width, "Tree View | Read-only", "21 items", "Marked: 2");
+            let mut end = 0;
+            for (x, text) in groups {
+                assert!(usize::from(x) >= end);
+                end = usize::from(x) + text.width();
+                assert!(end <= usize::from(width));
+            }
+        }
+        assert_eq!(
+            status_segments(120, "Tree View", "21 items", "Marked: 2").len(),
+            3
+        );
     }
 
     #[test]

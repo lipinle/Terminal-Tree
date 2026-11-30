@@ -61,6 +61,21 @@ impl Layout {
     }
 }
 
+// Only split known setting values. Arbitrary paths, command labels and the
+// integrations status table retain their original text and action semantics.
+fn setting_columns(label: &str, width: usize) -> Option<(&str, &str, u16)> {
+    let (name, value) = label.rsplit_once(": ")?;
+    if !matches!(
+        value,
+        "Enabled" | "Disabled" | "Tree" | "Grid" | "List" | "1" | "2" | "3"
+    ) {
+        return None;
+    }
+    let column = width.checked_sub(10)?;
+    (name.width() + 2 <= column && value.width() <= 10)
+        .then_some((name, value, column as u16))
+}
+
 pub fn status(value: bool) -> &'static str {
     if value {
         "Enabled"
@@ -130,12 +145,27 @@ pub fn choose_with_details(
                     b: 35,
                 }
             };
-            CellBand {
+            let band = CellBand {
                 x: 0,
                 y: row,
                 width: l.list_width as u16,
+            };
+            if let Some((name, value, column)) = setting_columns(label, l.list_width) {
+                band.paint(&mut out, name, Color::White, background)?;
+                let ink = match value {
+                    "Enabled" => Color::Green,
+                    "Disabled" => Color::Grey,
+                    _ => Color::White,
+                };
+                CellBand {
+                    x: column,
+                    y: row,
+                    width: band.width - column,
+                }
+                .paint(&mut out, value, ink, background)?;
+            } else {
+                band.paint(&mut out, label, Color::White, background)?;
             }
-            .paint(&mut out, label, Color::White, background)?;
             queue!(out, ResetColor)?;
         }
         if let Some((x, y, rows)) = l.detail {
@@ -262,6 +292,24 @@ pub fn choose_with_details(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_value_columns_are_bounded_and_preserve_other_labels() {
+        assert_eq!(
+            setting_columns("Sidebar: Enabled", 40),
+            Some(("Sidebar", "Enabled", 30))
+        );
+        assert_eq!(setting_columns("Sidebar: Enabled", 18), None);
+        assert_eq!(
+            setting_columns("File view: Tree", 40),
+            Some(("File view", "Tree", 30))
+        );
+        assert_eq!(setting_columns("File: /tmp/demo", 40), None);
+        assert_eq!(
+            setting_columns("Visual Preview | Installed | Enabled", 40),
+            None
+        );
+    }
 
     #[test]
     fn geometry_keeps_detail_and_selection_separate() {
