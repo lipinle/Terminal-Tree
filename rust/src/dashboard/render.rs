@@ -6,7 +6,7 @@ use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
 use super::view::{draw_reset_button, draw_toolbar, filter_bar, Cells, View};
 use super::{DrawStatus, State};
-use crate::ui_components::{surface, CellBand};
+use crate::ui_components::{readable_ink, surface, CellBand};
 #[cfg(feature = "native-ops")]
 use crossterm::style::Color;
 use crossterm::{
@@ -464,11 +464,10 @@ impl State {
                 out,
                 MoveTo(0, 3),
                 SetForegroundColor(self.prefs.accent),
-                Print(if self.side_focus {
-                    "Navigation *"
-                } else {
-                    "Navigation"
-                }),
+                Print(crate::clip(
+                    if self.side_focus { "Navigation *" } else { "Navigation" },
+                    usize::from(l.sidebar)
+                )),
                 SetForegroundColor(self.prefs.foreground),
                 SetBackgroundColor(self.prefs.background)
             )?;
@@ -509,10 +508,13 @@ impl State {
                 MoveTo(l.end() + 1, 3),
                 SetForegroundColor(self.prefs.accent),
                 Print(crate::clip(
-                    match self.preview_mode {
-                        1 => "Preview [Info]",
-                        2 => "Preview [Hex]",
-                        _ => "Preview [Auto]",
+                    match (self.preview_focused, self.preview_mode) {
+                        (true, 1) => "Preview* [Info]",
+                        (true, 2) => "Preview* [Hex]",
+                        (true, _) => "Preview* [Auto]",
+                        (false, 1) => "Preview [Info]",
+                        (false, 2) => "Preview [Hex]",
+                        (false, _) => "Preview [Auto]",
                     },
                     usize::from(l.preview)
                 )),
@@ -566,7 +568,7 @@ impl State {
             String::new()
         };
         let primary = format!(
-            "{} View | Zoom {} | Safety: {safety}",
+            "Safety: {safety} | {} View | Zoom {}",
             self.view.name(),
             self.zoom
         );
@@ -810,7 +812,11 @@ impl State {
                             SetAttribute(Attribute::Bold)
                         )?;
                     } else if self.side_focus && self.side_top + row == self.side_cursor {
-                        queue!(out, SetBackgroundColor(self.prefs.selection))?;
+                        queue!(
+                            out,
+                            SetBackgroundColor(self.prefs.selection),
+                            SetForegroundColor(readable_ink(self.prefs.foreground, self.prefs.selection))
+                        )?;
                     } else if path.as_ref() == Some(&model.directory) {
                         queue!(
                             out,
@@ -854,6 +860,8 @@ impl State {
                             } else {
                                 "›"
                             }
+                        } else if path == &model.directory {
+                            "•"
                         } else {
                             " "
                         };
@@ -1144,15 +1152,19 @@ fn draw_column(
     } = column;
     let path = display_name(model.directory.as_os_str());
     let header = format!("{label}{} | {path}", if active { " *" } else { "" });
+    let panel = if active {
+        prefs.selection
+    } else {
+        surface(prefs.background, prefs.foreground)
+    };
+    CellBand { x, y: 3, width }.paint(
+        out,
+        &header,
+        readable_ink(prefs.foreground, panel),
+        panel,
+    )?;
     queue!(
         out,
-        MoveTo(x, 3),
-        SetForegroundColor(if active {
-            prefs.accent
-        } else {
-            prefs.foreground
-        }),
-        Print(crate::clip(&header, usize::from(width))),
         SetForegroundColor(prefs.foreground),
         SetBackgroundColor(prefs.background)
     )?;
@@ -1170,14 +1182,28 @@ fn draw_column(
             glyph,
             entry.name
         );
-        queue!(out, MoveTo(x, row as u16 + 4))?;
-        if active && index == model.selected {
-            queue!(out, SetBackgroundColor(prefs.selection))?;
+        let background = if active && index == model.selected {
+            prefs.selection
+        } else {
+            prefs.background
+        };
+        let y = row as u16 + 4;
+        CellBand { x, y, width }.paint(
+            out,
+            &text,
+            readable_ink(prefs.foreground, background),
+            background,
+        )?;
+        if !glyph.is_empty() && width >= 6 {
+            queue!(
+                out,
+                MoveTo(x + 4, y),
+                SetForegroundColor(readable_ink(color, background)),
+                Print(crate::clip(glyph, usize::from(width - 4)))
+            )?;
         }
         queue!(
             out,
-            SetForegroundColor(color),
-            Print(crate::clip(&text, usize::from(width))),
             SetForegroundColor(prefs.foreground),
             SetBackgroundColor(prefs.background)
         )?;

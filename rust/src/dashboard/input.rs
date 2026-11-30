@@ -624,7 +624,7 @@ impl State {
                 if mouse.row == 2 && l.width >= 8 {
                     let (first, cell, count) = self.tab_slots(l.width);
                     let slot = usize::from(mouse.column / cell);
-                    if slot < count {
+                    if slot < count && mouse.column < l.width {
                         let index = first + slot;
                         if cell >= 12 && self.tabs.len() > 1 && mouse.column % cell >= cell - 3 {
                             if index == self.active_tab {
@@ -638,7 +638,8 @@ impl State {
                         } else {
                             self.switch_tab(model, index)?;
                         }
-                    } else if mouse.column >= count as u16 * cell
+                    } else if count as u16 * cell + 3 <= l.width
+                        && mouse.column >= count as u16 * cell
                         && mouse.column < count as u16 * cell + 3
                     {
                         self.new_tab(model)?;

@@ -129,7 +129,7 @@ fn view_cells_and_toolbar_hit_testing() {
         }
         if let Some(start) = toolbar_start(width) {
             assert_eq!(toolbar_hit(width, start), Some(0));
-            assert_eq!(toolbar_hit(width, start + 7), Some(1));
+            assert_eq!(toolbar_hit(width, start + if width >= 48 { 7 } else { 4 }), Some(1));
         }
     }
 }

@@ -1,5 +1,5 @@
 //! Tab lifecycle, navigation and rendering.
-use super::file_rows::pad_cell;
+use crate::ui_components::{readable_ink, surface, CellBand};
 use super::State;
 use crossterm::{
     cursor::MoveTo,
@@ -52,36 +52,46 @@ impl State {
                 .file_name()
                 .map(display_name)
                 .unwrap_or_else(|| display_name(path.as_os_str()));
-            let label = format!("[{} {}]", index + 1, name);
-            queue!(out, MoveTo(slot as u16 * cell, 2))?;
-            if index == self.active_tab {
-                queue!(
-                    out,
-                    SetBackgroundColor(self.prefs.selection),
-                    SetForegroundColor(self.prefs.accent)
-                )?;
-            }
-            if cell >= 12 && self.tabs.len() > 1 {
-                queue!(
-                    out,
-                    Print(pad_cell(&label, usize::from(cell - 3))),
-                    Print(" ×"),
-                    SetForegroundColor(self.prefs.foreground),
-                    SetBackgroundColor(self.prefs.background)
-                )?;
+            let active = index == self.active_tab;
+            let label = format!("{}{} {name}", if active { "›" } else { " " }, index + 1);
+            let background = if active {
+                self.prefs.selection
             } else {
-                queue!(
-                    out,
-                    Print(crate::clip(&label, usize::from(cell.saturating_sub(1)))),
-                    SetForegroundColor(self.prefs.foreground),
-                    SetBackgroundColor(self.prefs.background)
-                )?;
+                surface(self.prefs.background, self.prefs.foreground)
+            };
+            let foreground = readable_ink(self.prefs.foreground, background);
+            let x = slot as u16 * cell;
+            let close = cell >= 12 && self.tabs.len() > 1;
+            CellBand {
+                x,
+                y: 2,
+                width: cell - if close { 3 } else { 1 },
+            }
+            .paint(out, &label, foreground, background)?;
+            if close {
+                CellBand {
+                    x: x + cell - 3,
+                    y: 2,
+                    width: 3,
+                }
+                .paint(out, "[×]", foreground, background)?;
             }
         }
         let used = count as u16 * cell + 3;
         if used <= width {
-            queue!(out, MoveTo(count as u16 * cell, 2), Print("[+]"))?;
+            let background = surface(self.prefs.background, self.prefs.foreground);
+            CellBand {
+                x: count as u16 * cell,
+                y: 2,
+                width: 3,
+            }
+            .paint(out, "[+]", readable_ink(self.prefs.foreground, background), background)?;
         }
+        queue!(
+            out,
+            SetForegroundColor(self.prefs.foreground),
+            SetBackgroundColor(self.prefs.background)
+        )?;
         #[cfg(feature = "native-ops")]
         let graphics = if self.view == super::view::View::Grid
             && super::super::native_graphics::grid_enabled()

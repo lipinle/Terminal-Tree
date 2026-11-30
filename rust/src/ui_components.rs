@@ -68,6 +68,41 @@ pub(crate) fn surface(background: Color, foreground: Color) -> Color {
     }
 }
 
+/// Resolve readable ink for an RGB surface without discarding a custom
+/// foreground when it already meets normal-text contrast.
+pub(crate) fn readable_ink(foreground: Color, background: Color) -> Color {
+    fn luminance(color: Color) -> Option<f64> {
+        let Color::Rgb { r, g, b } = color else {
+            return None;
+        };
+        let linear = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        Some(0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b))
+    }
+    let (Some(fg), Some(bg)) = (luminance(foreground), luminance(background)) else {
+        return foreground;
+    };
+    if (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05) >= 4.5 {
+        foreground
+    } else if (bg + 0.05) / 0.05 >= 1.05 / (bg + 0.05) {
+        Color::Black
+    } else {
+        Color::White
+    }
+}
+
+pub(crate) fn dialog_palette() -> (Color, Color, Color, Color) {
+    let prefs = crate::app_settings::Preferences::default();
+    let panel = surface(prefs.background, prefs.foreground);
+    (prefs.foreground, panel, prefs.selection, prefs.accent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +129,20 @@ mod tests {
             width: 2,
         }
         .fit(u16::MAX));
+    }
+
+    #[test]
+    fn readable_ink_preserves_contrast_and_repairs_low_contrast() {
+        let dark = Color::Rgb { r: 0, g: 0, b: 0 };
+        let light = Color::Rgb {
+            r: 255,
+            g: 255,
+            b: 255,
+        };
+        assert_eq!(readable_ink(light, dark), light);
+        assert_eq!(readable_ink(dark, dark), Color::White);
+        assert_eq!(readable_ink(light, light), Color::Black);
+        assert_eq!(readable_ink(Color::Reset, dark), Color::Reset);
     }
 
     #[test]

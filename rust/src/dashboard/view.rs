@@ -31,6 +31,21 @@ const TOOLBAR: [(&str, &str); 5] = [
     ("List", "[List]"),
     ("Tree", "[Tree]"),
 ];
+const COMPACT_TOOLBAR: [(&str, &str); 5] = [
+    ("Path", "[P]"),
+    ("Search", "[/]"),
+    ("Grid", "[1]"),
+    ("List", "[2]"),
+    ("Tree", "[3]"),
+];
+
+fn toolbar_labels(width: u16) -> &'static [(&'static str, &'static str); 5] {
+    if width >= 48 {
+        &TOOLBAR
+    } else {
+        &COMPACT_TOOLBAR
+    }
+}
 
 #[cfg(feature = "native-ops")]
 pub(super) const TERMINAL_TAB_X: u16 = 63;
@@ -108,13 +123,16 @@ pub(super) fn preview_hit_row(height: u16, row: u16) -> bool {
 }
 
 pub(super) fn toolbar_start(width: u16) -> Option<u16> {
-    let length = TOOLBAR.iter().map(|(_, s)| s.len() + 1).sum::<usize>() as u16;
+    let length = toolbar_labels(width)
+        .iter()
+        .map(|(_, s)| s.len() + 1)
+        .sum::<usize>() as u16;
     (width >= length + 10).then(|| width - length)
 }
 
 pub(super) fn toolbar_hit(width: u16, column: u16) -> Option<usize> {
     let mut x = toolbar_start(width)?;
-    for (i, (_, label)) in TOOLBAR.iter().enumerate() {
+    for (i, (_, label)) in toolbar_labels(width).iter().enumerate() {
         let end = x + label.len() as u16;
         if column >= x && column < end {
             return Some(i);
@@ -266,7 +284,7 @@ pub(super) fn draw_toolbar(
         return Ok(width);
     };
     let mut x = start;
-    for (name, label) in TOOLBAR {
+    for &(name, label) in toolbar_labels(width) {
         let band = crate::ui_components::CellBand {
             x,
             y: 1,
@@ -277,7 +295,18 @@ pub(super) fn draw_toolbar(
         } else {
             crate::ui_components::surface(prefs.background, prefs.foreground)
         };
-        band.paint(out, label, prefs.foreground, background)?;
+        let active = name == view.name();
+        let text = if active {
+            format!("‹{}›", &label[1..label.len() - 1])
+        } else {
+            label.to_owned()
+        };
+        band.paint(
+            out,
+            &text,
+            crate::ui_components::readable_ink(prefs.foreground, background),
+            background,
+        )?;
         x += band.width + 1;
     }
     queue!(out, SetBackgroundColor(prefs.background))?;
@@ -287,6 +316,24 @@ pub(super) fn draw_toolbar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toolbar_bounds_and_compact_targets_are_consistent() {
+        for width in 0..150 {
+            if let Some(start) = toolbar_start(width) {
+                let mut x = start;
+                for (index, (_, label)) in toolbar_labels(width).iter().enumerate() {
+                    for col in x..x + label.len() as u16 {
+                        assert_eq!(toolbar_hit(width, col), Some(index));
+                    }
+                    x += label.len() as u16;
+                    assert_eq!(toolbar_hit(width, x), None);
+                    x += 1;
+                }
+                assert_eq!(x, width);
+            }
+        }
+    }
 
     #[test]
     fn search_and_grid_fit_their_cells() {

@@ -1,9 +1,10 @@
 //! In-app command reference. Keep this in sync with the actual event handlers.
+use crate::ui_components::{dialog_palette, readable_ink, CellBand};
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
-    style::{Color, Print, ResetColor, SetForegroundColor},
+    style::{Print, ResetColor},
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -240,10 +241,21 @@ fn topic(t: &Topic) -> io::Result<()> {
             out,
             MoveTo(0, 0),
             Clear(ClearType::All),
-            SetForegroundColor(Color::Cyan),
-            Print(super::clip(t.title, width)),
             ResetColor
         )?;
+        let (foreground, panel, selection, _) = dialog_palette();
+        CellBand {
+            x: 0,
+            y: 0,
+            width: w.saturating_sub(1),
+        }
+        .paint(
+            &mut out,
+            t.title,
+            readable_ink(foreground, selection),
+            selection,
+        )?;
+        queue!(out, ResetColor)?;
         if h >= 4 {
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
                 queue!(
@@ -252,24 +264,34 @@ fn topic(t: &Topic) -> io::Result<()> {
                     Print(super::clip(line, width))
                 )?;
             }
-            queue!(
-                out,
-                MoveTo(0, h - 2),
-                Print(super::clip(
-                    &format!(
-                        "Lines {}-{}/{}",
-                        top + 1,
-                        (top + cap).min(lines.len()),
-                        lines.len()
-                    ),
-                    width
-                )),
-                MoveTo(0, h - 1),
-                Print(super::clip(
-                    "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back",
-                    width
-                ))
+            CellBand {
+                x: 0,
+                y: h - 2,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                &format!(
+                    "Lines {}-{}/{}",
+                    top + 1,
+                    (top + cap).min(lines.len()),
+                    lines.len()
+                ),
+                readable_ink(foreground, panel),
+                panel,
             )?;
+            CellBand {
+                x: 0,
+                y: h - 1,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                "[Back] [Up] [Down] | Scroll / PgUp PgDn | Esc back",
+                readable_ink(foreground, selection),
+                selection,
+            )?;
+            queue!(out, ResetColor)?;
         } else if h >= 2 {
             queue!(
                 out,

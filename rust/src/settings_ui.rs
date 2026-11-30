@@ -1,6 +1,6 @@
 //! Responsive settings pages, shared by preferences and integrations.
 use crate::dialog_controls::{choice_visible, hit, navigate, plain_click, viewport};
-use crate::ui_components::CellBand;
+use crate::ui_components::{dialog_palette, readable_ink, CellBand};
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
@@ -117,44 +117,34 @@ pub fn choose_with_details(
             Clear(ClearType::All),
             SetAttribute(Attribute::Bold)
         )?;
-        let header = Color::Rgb {
-            r: 31,
-            g: 53,
-            b: 79,
-        };
+        let (foreground, panel, selection, _) = dialog_palette();
+        let header = selection;
         CellBand {
             x: 0,
             y: 0,
             width: l.width as u16,
         }
-        .paint(&mut out, title, Color::White, header)?;
+        .paint(&mut out, title, readable_ink(foreground, header), header)?;
         queue!(out, ResetColor)?;
         for (index, label) in labels.iter().enumerate().skip(top).take(l.capacity) {
             let row = (index - top + 1) as u16;
             let background = if index == *selected {
-                Color::Rgb {
-                    r: 31,
-                    g: 74,
-                    b: 122,
-                }
+                selection
             } else {
-                Color::Rgb {
-                    r: 30,
-                    g: 32,
-                    b: 35,
-                }
+                panel
             };
+            let foreground = readable_ink(foreground, background);
             let band = CellBand {
                 x: 0,
                 y: row,
                 width: l.list_width as u16,
             };
             if let Some((name, value, column)) = setting_columns(label, l.list_width) {
-                band.paint(&mut out, name, Color::White, background)?;
+                band.paint(&mut out, name, foreground, background)?;
                 let ink = match value {
                     "Enabled" => Color::Green,
                     "Disabled" => Color::Grey,
-                    _ => Color::White,
+                    _ => foreground,
                 };
                 CellBand {
                     x: column,
@@ -163,7 +153,7 @@ pub fn choose_with_details(
                 }
                 .paint(&mut out, value, ink, background)?;
             } else {
-                band.paint(&mut out, label, Color::White, background)?;
+                band.paint(&mut out, label, foreground, background)?;
             }
             queue!(out, ResetColor)?;
         }
@@ -217,7 +207,7 @@ pub fn choose_with_details(
                 y: h - 1,
                 width: l.width as u16,
             }
-            .paint(&mut out, footer, Color::White, header)?;
+            .paint(&mut out, footer, readable_ink(foreground, header), header)?;
             queue!(out, ResetColor)?;
         }
         out.flush()?;
