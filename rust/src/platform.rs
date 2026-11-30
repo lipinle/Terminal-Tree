@@ -101,10 +101,57 @@ fn terminal_program(kind: DesktopTerminal) -> io::Result<std::path::PathBuf> {
             candidates.push(home.join(".local/kitty.app/bin/kitty"));
         }
     }
+    if kind == DesktopTerminal::Ghostty {
+        if let Some(path) = std::env::var_os("TT_GHOSTTY_BIN") {
+            let path = std::path::PathBuf::from(path);
+            return trusted_ghostty_executable(&path).ok_or_else(|| {
+                io::Error::other("TT_GHOSTTY_BIN must name a trusted absolute executable")
+            });
+        }
+        if let Some(home) = home_dir() {
+            candidates.push(home.join(".local/bin/ghostty"));
+        }
+        return candidates
+            .iter()
+            .find_map(|path| trusted_ghostty_executable(path))
+            .ok_or_else(|| io::Error::other(
+                "Ghostty executable not found; set TT_GHOSTTY_BIN to its absolute path, or use Ctrl+Shift+T",
+            ));
+    }
     candidates
         .into_iter()
         .find(|p| p.is_file())
         .ok_or_else(|| io::Error::other(format!("{name} executable not found")))
+}
+
+// Explicit user configuration, or fixed system/user install locations only.
+// Never resolve an executable from the currently browsed directory or PATH.
+#[cfg(feature = "native-ops")]
+fn trusted_ghostty_executable(path: &Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    if !path.is_absolute() {
+        return None;
+    }
+    let path = path.canonicalize().ok()?;
+    let uid = rustix::process::geteuid().as_raw();
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file()
+        || (metadata.uid() != 0 && metadata.uid() != uid)
+        || metadata.mode() & 0o111 == 0
+        || metadata.mode() & 0o6022 != 0
+    {
+        return None;
+    }
+    for parent in path.ancestors().skip(1) {
+        let metadata = std::fs::metadata(parent).ok()?;
+        if !metadata.is_dir()
+            || (metadata.uid() != 0 && metadata.uid() != uid)
+            || metadata.mode() & 0o022 != 0
+        {
+            return None;
+        }
+    }
+    Some(path)
 }
 
 /// Open a tab in the active supported desktop emulator. No embedded shell.

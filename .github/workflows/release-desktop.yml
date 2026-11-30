@@ -4,6 +4,10 @@ on:
     branches: ['release-candidate/**']
 permissions:
   contents: read
+
+env:
+  # Existing PTY oracles cover manual expansion; the new default has its own test.
+  TT_TREE_AUTO_EXPAND: '0'
 jobs:
   primary-terminals:
     runs-on: ubuntu-26.04

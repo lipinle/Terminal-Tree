@@ -272,7 +272,7 @@ impl GridIcon {
 pub const MAX_GRID_ICONS: usize = 32;
 
 pub fn grid_enabled() -> bool {
-    std::env::var("TT_GRID_GRAPHICS").as_deref() == Ok("1")
+    std::env::var("TT_GRID_GRAPHICS").as_deref() != Ok("0")
         && backend() == Backend::Kitty
         && std::env::var_os("SSH_CONNECTION").is_none()
         && std::env::var_os("SSH_TTY").is_none()

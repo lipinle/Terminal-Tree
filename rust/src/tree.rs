@@ -228,6 +228,42 @@ impl TreeModel {
     }
 
     pub fn expand(&mut self) -> io::Result<()> {
+        self.expand_bounded(MAX_SCAN)
+    }
+
+    /// Eagerly show one level of children, within a separate initial budget.
+    /// Unreadable, oversized and cross-device folders remain collapsed.
+    pub fn expand_first_layer(&mut self) {
+        const AUTO_CHILDREN: usize = 2048;
+        const AUTO_PER_FOLDER: usize = 512;
+        let selected = self
+            .rows
+            .get(self.selected)
+            .map(|r| r.entry.path.clone());
+        let initial = self.rows.len();
+        let mut index = 0;
+        let mut attempts = 0;
+        while index < self.rows.len() && attempts < MAX_EXPANDED {
+            let row = &self.rows[index];
+            if row.depth == 1 && row.entry.directory && !row.entry.symlink && !row.expanded {
+                let remaining = AUTO_CHILDREN.saturating_sub(self.rows.len().saturating_sub(initial));
+                if remaining == 0 {
+                    break;
+                }
+                attempts += 1;
+                self.select(index);
+                let _ = self.expand_bounded(remaining.min(AUTO_PER_FOLDER));
+            }
+            index += 1;
+        }
+        if let Some(path) = selected {
+            if let Some(index) = self.rows.iter().position(|r| r.entry.path == path) {
+                self.select(index);
+            }
+        }
+    }
+
+    fn expand_bounded(&mut self, limit: usize) -> io::Result<()> {
         let Some(row) = self.rows.get(self.selected) else {
             return Ok(());
         };
@@ -245,7 +281,7 @@ impl TreeModel {
         }
         let path = row.entry.path.clone();
         let depth = row.depth + 1;
-        let budget = MAX_SCAN.min(MAX_ROWS.saturating_sub(self.rows.len()));
+        let budget = limit.min(MAX_ROWS.saturating_sub(self.rows.len()));
         self.check_directory(&path)?;
         let children = scan_bounded(&path, self.hidden, self.order, "", budget)?;
         self.check_directory(&path)?;

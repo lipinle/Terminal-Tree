@@ -25,7 +25,46 @@ impl State {
         self.view = view;
         self.dual = false;
         self.expanded_tree = None;
+        self.auto_tree_root = None;
         self.side_focus = false;
+    }
+
+    /// Automatically initialize the read-only hierarchy once per location.
+    /// Escape intentionally leaves ordinary rows until the next view/location.
+    pub(super) fn ensure_auto_tree(&mut self, model: &Model, searching: bool, writable: bool) {
+        if self
+            .expanded_tree
+            .as_ref()
+            .is_some_and(|tree| tree.root() != model.directory.as_path())
+        {
+            self.expanded_tree = None;
+        }
+        if writable
+            || searching
+            || self.dual
+            || self.view != View::Tree
+            || self.location.is_some()
+            || self.side_focus
+            || !model.query.is_empty()
+            || model.kind_filter != KindFilter::All
+            || std::env::var("TT_TREE_AUTO_EXPAND").as_deref() == Ok("0")
+            || self.expanded_tree.is_some()
+            || self.auto_tree_root.as_ref() == Some(&model.directory)
+        {
+            return;
+        }
+        self.auto_tree_root = Some(model.directory.clone());
+        if let Ok(mut tree) = TreeModel::new(&model.directory, model.hidden, model.order) {
+            if let Some(entry) = model.entries.get(model.selected) {
+                if let Some(index) = tree.rows().iter().position(|r| r.entry.path == entry.path) {
+                    tree.select(index);
+                }
+            }
+            tree.expand_first_layer();
+            if tree.rows().iter().any(|r| r.expanded) {
+                self.expanded_tree = Some(tree);
+            }
+        }
     }
 
     // Restore a usable, lightweight view without touching files.
@@ -80,6 +119,9 @@ impl State {
             }
         }
         self.expanded_tree = None;
+        if !directory {
+            self.auto_tree_root = Some(model.directory.clone());
+        }
         self.preview_key = None;
         self.pane_switched = true;
         Ok(())
@@ -173,8 +215,17 @@ impl State {
                         KeyCode::Left => tree.collapse_or_parent(),
                         KeyCode::Enter => self.open_expanded(model)?,
                         KeyCode::Esc => self.leave_expanded(model),
-                        KeyCode::F(5) => { tree.refresh()?; },
+                        KeyCode::F(5) => {
+                            tree.refresh()?;
+                            if self.auto_tree_root.as_ref() == Some(&model.directory) {
+                                tree.expand_first_layer();
+                            }
+                        },
                         KeyCode::F(8) | KeyCode::F(9) | KeyCode::Char('q') => {
+                            self.leave_expanded(model);
+                            return Ok(false);
+                        }
+                        _ if self.auto_tree_root.as_ref() == Some(&model.directory) => {
                             self.leave_expanded(model);
                             return Ok(false);
                         }
@@ -241,7 +292,7 @@ impl State {
                 if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && mouse.modifiers == KeyModifiers::NONE =>
             {
-                if mouse.row == 0 {
+                if mouse.row == 0 && self.auto_tree_root.as_ref() != Some(&model.directory) {
                     return Err(io::Error::other(
                         "Tree inspection: Esc returns to ordinary file actions",
                     ));

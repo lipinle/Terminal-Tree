@@ -169,3 +169,39 @@ fn branch_continuations_follow_siblings_and_survive_collapse() {
     tree.refresh().unwrap();
     assert_eq!(tree.rows()[1].branch_prefix(80), "└─▸ ");
 }
+
+#[test]
+fn first_layer_expands_siblings_but_not_grandchildren() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.0.join("a/child")).unwrap();
+    fs::create_dir_all(f.0.join("b/child")).unwrap();
+    fs::write(f.0.join("a/child/hidden-depth"), b"x").unwrap();
+    fs::write(f.0.join("b/visible"), b"x").unwrap();
+    let mut tree = TreeModel::new(&f.0, false, Order::Name).unwrap();
+    tree.select(1);
+    tree.expand_first_layer();
+    assert_eq!(tree.rows().len(), 5);
+    assert_eq!(tree.rows()[tree.selected()].entry.name, "b");
+    assert!(tree.rows().iter().filter(|r| r.depth == 1).all(|r| r.expanded));
+    assert!(tree.rows().iter().all(|r| r.depth <= 2));
+    assert!(tree.rows().iter().any(|r| r.entry.name == "visible"));
+    tree.select(1);
+    tree.expand().unwrap();
+    assert!(tree.rows().iter().any(|r| r.depth == 3));
+}
+
+#[cfg(unix)]
+#[test]
+fn first_layer_never_follows_directory_links() {
+    use std::os::unix::fs::symlink;
+    let f = Fixture::new();
+    let outside = Fixture::new();
+    fs::write(outside.0.join("outside"), b"x").unwrap();
+    symlink(&outside.0, f.0.join("link")).unwrap();
+    fs::create_dir(f.0.join("plain")).unwrap();
+    fs::write(f.0.join("plain/inside"), b"x").unwrap();
+    let mut tree = TreeModel::new(&f.0, false, Order::Name).unwrap();
+    tree.expand_first_layer();
+    assert!(tree.rows().iter().any(|r| r.entry.name == "inside"));
+    assert!(!tree.rows().iter().any(|r| r.entry.name == "outside"));
+}

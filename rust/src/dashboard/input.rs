@@ -118,6 +118,27 @@ impl State {
                 }
             }
         }
+        // Some emulators emit multiple identical wheel reports per detent.
+        // Collapse only a short same-cell, same-direction burst; do not
+        // discard reverse direction or modifier changes.
+        if let Event::Mouse(mouse) = &event {
+            if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) {
+                let now = std::time::Instant::now();
+                let repeated = self.last_wheel.as_ref().is_some_and(|(previous, at)| {
+                    previous == mouse
+                        && now.duration_since(*at) < std::time::Duration::from_millis(30)
+                });
+                if !repeated {
+                    self.last_wheel = Some((*mouse, now));
+                } else {
+                    return Ok(None);
+                }
+            } else if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                self.last_wheel = None;
+            }
+        } else if matches!(&event, Event::Key(_)) {
+            self.last_wheel = None;
+        }
         // Preserve a candidate only across passive motion/release or a plain
         // click on the same cell. All other input breaks the pair.
         if !matches!(&event, Event::Mouse(mouse)
@@ -758,11 +779,11 @@ impl State {
                     }
                     match mouse.kind {
                         MouseEventKind::ScrollDown => {
-                            self.preview_scroll = (self.preview_scroll + 3)
+                            self.preview_scroll = (self.preview_scroll + 1)
                                 .min(self.preview_lines.len().saturating_sub(l.capacity()))
                         }
                         MouseEventKind::ScrollUp => {
-                            self.preview_scroll = self.preview_scroll.saturating_sub(3)
+                            self.preview_scroll = self.preview_scroll.saturating_sub(1)
                         }
                         _ => (),
                     }
@@ -1095,8 +1116,8 @@ impl State {
             self.side_focus = false;
             let cells = Cells::new(l.end() - l.first(), l.capacity(), self.view, self.zoom);
             match mouse.kind {
-                MouseEventKind::ScrollUp => model.shift(-(cells.columns as isize)),
-                MouseEventKind::ScrollDown => model.shift(cells.columns as isize),
+                MouseEventKind::ScrollUp => model.shift(-1),
+                MouseEventKind::ScrollDown => model.shift(1),
                 MouseEventKind::Down(MouseButton::Left | MouseButton::Right) => {
                     if let Some(offset) =
                         cells.hit(mouse.column - l.first(), usize::from(mouse.row - 4))

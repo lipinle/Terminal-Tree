@@ -396,6 +396,7 @@ impl State {
             queue!(out, ResetColor)?;
             return self.frame_cache.present(out, w, h, self.prefs.background);
         }
+        self.ensure_auto_tree(model, searching, writable);
         let mode = if personal {
             "Personal"
         } else if writable {
@@ -551,16 +552,16 @@ impl State {
             && l.width >= 60
         {
             format!(
-                "{} items | {disk} | Grid View | Zoom {} | Safety: {safety}",
-                model.entries.len(),
-                self.zoom
+                "Grid View | Zoom {} | Safety: {safety} | {} items | {disk}",
+                self.zoom,
+                model.entries.len()
             )
         } else if self.prefs.status_details && l.width >= 60 {
             format!(
-                "Clipboard: {clipboard} files | {} items | {} View | Zoom {} | Safety: {safety} | {disk} | Marked: {marked_count}",
-                model.entries.len(),
+                "{} View | Zoom {} | Safety: {safety} | {} items | {disk} | Marked: {marked_count} | Clipboard: {clipboard} files",
                 self.view.name(),
-                self.zoom
+                self.zoom,
+                model.entries.len()
             )
         } else {
             format!(
@@ -584,10 +585,13 @@ impl State {
         queue!(
             out,
             MoveTo(0, h - 3),
+            SetForegroundColor(self.prefs.accent),
             Print(crate::clip(&status, usize::from(l.width))),
+            SetForegroundColor(self.prefs.foreground),
             MoveTo(0, h - 2),
             Print(crate::clip(&detail, usize::from(l.width))),
             MoveTo(0, h - 1),
+            SetForegroundColor(self.prefs.accent),
             Print(crate::clip(
                 self.controls(searching, writable, l.width),
                 usize::from(control_width.saturating_sub(u16::from(zoom_control.is_some())))

@@ -82,7 +82,21 @@ impl State {
         if used <= width {
             queue!(out, MoveTo(count as u16 * cell, 2), Print("[+]"))?;
         }
-        let label = format!("[{}] Icons: {}", crate::edition::NAME, self.icons.name());
+        #[cfg(feature = "native-ops")]
+        let graphics = if self.view == super::view::View::Grid
+            && super::super::native_graphics::grid_enabled()
+        {
+            " + RGB"
+        } else {
+            ""
+        };
+        #[cfg(not(feature = "native-ops"))]
+        let graphics = "";
+        let label = format!(
+            "[{}] Icons: {}{graphics}",
+            crate::edition::NAME,
+            self.icons.name()
+        );
         let label_width = label.len() as u16;
         if used.saturating_add(label_width).saturating_add(2) <= width {
             queue!(out, MoveTo(width - label_width, 2), Print(label))?;
@@ -96,6 +110,7 @@ impl State {
         self.last_file_click = None;
         self.side_focus = false;
         self.expanded_tree = None;
+        self.auto_tree_root = None;
         self.location = None;
         self.preview_key = None;
         self.dragging = None;

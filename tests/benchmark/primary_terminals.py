@@ -56,6 +56,8 @@ def smoke(binary, name):
                     "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET"):
             env.pop(key, None)
         env.pop("TT_TERMINAL", None)
+        if name == "ghostty":
+            env.pop("TT_TREE_AUTO_EXPAND", None)
         if name == "ptyxis":
             env["TT_TERMINAL"] = name
         socket = f"unix:{base / 'kitty.sock'}"
@@ -112,7 +114,10 @@ def smoke(binary, name):
                     xdo("key", "--clearmodifiers", key)
                     wait(lambda: contains(marker, offset), f"{name}: {key} did not draw {marker!r}")
 
-                step("Right", b"Expanded tree:")
+                if name == "ghostty":
+                    wait(lambda: contains(b"nested.txt"), "Ghostty: initial child missing")
+                else:
+                    step("Right", b"Expanded tree:")
                 step("Escape", "├─▸".encode())
                 grid_offset = transcript.stat().st_size
                 step("1", b"Grid View")

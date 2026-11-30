@@ -13,6 +13,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Existing PTY oracles cover manual expansion; the new default has its own test.
+  TT_TREE_AUTO_EXPAND: '0'
+
 jobs:
   native-tests:
     runs-on: ubuntu-24.04
@@ -134,6 +138,7 @@ jobs:
         run: |
           cargo build --locked --release --manifest-path rust/Cargo.toml --features native-ops --bin terminal-tree
           python3 tests/benchmark/app.py rust/target/release/terminal-tree
+          python3 tests/benchmark/auto_tree.py rust/target/release/terminal-tree
           python3 tests/benchmark/visual_ui.py rust/target/release/terminal-tree visual-preview/target/debug/tt-visual-preview "$TT_VISUAL_MODE"
           mkdir -p preview-dist/payload
           install -m 755 rust/target/release/terminal-tree preview-dist/payload/terminal-tree

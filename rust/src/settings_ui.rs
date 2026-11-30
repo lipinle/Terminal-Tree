@@ -98,9 +98,12 @@ pub fn choose_with_details(
             ResetColor,
             Clear(ClearType::All),
             MoveTo(0, 0),
+            SetBackgroundColor(Color::Rgb { r: 31, g: 53, b: 79 }),
+            SetForegroundColor(Color::White),
             SetAttribute(Attribute::Bold),
             Print(crate::clip(title, l.width)),
-            SetAttribute(Attribute::Reset)
+            Print(" ".repeat(l.width.saturating_sub(crate::clip(title, l.width).width()))),
+            ResetColor
         )?;
         for (index, label) in labels.iter().enumerate().skip(top).take(l.capacity) {
             let row = (index - top + 1) as u16;
@@ -109,8 +112,8 @@ pub fn choose_with_details(
             if index == *selected {
                 queue!(
                     out,
-                    SetBackgroundColor(Color::Cyan),
-                    SetForegroundColor(Color::Black),
+                    SetBackgroundColor(Color::Rgb { r: 31, g: 74, b: 122 }),
+                    SetForegroundColor(Color::White),
                     Print(&label),
                     Print(" ".repeat(l.list_width.saturating_sub(label.width()))),
                     ResetColor
@@ -128,6 +131,7 @@ pub fn choose_with_details(
                 .trim_end();
             let mut lines = crate::help::wrap(&format!("Selected: {name}"), width.max(1));
             if let Some(description) = descriptions.get(*selected) {
+                lines.push(String::new());
                 lines.extend(crate::help::wrap(description, width.max(1)));
             }
             for entry in extra {

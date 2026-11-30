@@ -12,6 +12,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Existing PTY oracles cover manual expansion; the new default has its own test.
+  TT_TREE_AUTO_EXPAND: '0'
+
 jobs:
   native:
     runs-on: ubuntu-24.04
