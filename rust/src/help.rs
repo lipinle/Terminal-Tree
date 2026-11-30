@@ -237,12 +237,7 @@ fn topic(t: &Topic) -> io::Result<()> {
         let cap = usize::from(h).saturating_sub(3).max(1);
         top = top.min(lines.len().saturating_sub(cap));
         let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, 0),
-            Clear(ClearType::All),
-            ResetColor
-        )?;
+        queue!(out, MoveTo(0, 0), Clear(ClearType::All), ResetColor)?;
         let (foreground, panel, selection, _) = dialog_palette();
         CellBand {
             x: 0,

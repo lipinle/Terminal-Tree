@@ -128,11 +128,7 @@ pub fn choose_with_details(
         queue!(out, ResetColor)?;
         for (index, label) in labels.iter().enumerate().skip(top).take(l.capacity) {
             let row = (index - top + 1) as u16;
-            let background = if index == *selected {
-                selection
-            } else {
-                panel
-            };
+            let background = if index == *selected { selection } else { panel };
             let foreground = readable_ink(foreground, background);
             let band = CellBand {
                 x: 0,

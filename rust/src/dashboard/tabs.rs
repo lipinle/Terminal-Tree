@@ -1,6 +1,6 @@
 //! Tab lifecycle, navigation and rendering.
-use crate::ui_components::{readable_ink, surface, CellBand};
 use super::State;
+use crate::ui_components::{readable_ink, surface, CellBand};
 use crossterm::{
     cursor::MoveTo,
     queue,
@@ -85,7 +85,12 @@ impl State {
                 y: 2,
                 width: 3,
             }
-            .paint(out, "[+]", readable_ink(self.prefs.foreground, background), background)?;
+            .paint(
+                out,
+                "[+]",
+                readable_ink(self.prefs.foreground, background),
+                background,
+            )?;
         }
         queue!(
             out,

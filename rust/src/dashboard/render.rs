@@ -465,7 +465,11 @@ impl State {
                 MoveTo(0, 3),
                 SetForegroundColor(self.prefs.accent),
                 Print(crate::clip(
-                    if self.side_focus { "Navigation *" } else { "Navigation" },
+                    if self.side_focus {
+                        "Navigation *"
+                    } else {
+                        "Navigation"
+                    },
                     usize::from(l.sidebar)
                 )),
                 SetForegroundColor(self.prefs.foreground),
@@ -815,7 +819,10 @@ impl State {
                         queue!(
                             out,
                             SetBackgroundColor(self.prefs.selection),
-                            SetForegroundColor(readable_ink(self.prefs.foreground, self.prefs.selection))
+                            SetForegroundColor(readable_ink(
+                                self.prefs.foreground,
+                                self.prefs.selection
+                            ))
                         )?;
                     } else if path.as_ref() == Some(&model.directory) {
                         queue!(
