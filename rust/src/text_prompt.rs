@@ -1,9 +1,10 @@
 //! Shared bounded text prompt, independent of native file operations.
+use crate::ui_components::{dialog_palette, readable_ink, CellBand};
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
-    style::Print,
+    style::{Print, ResetColor},
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -61,19 +62,28 @@ pub(crate) fn prompt(label: &str) -> io::Result<Option<String>> {
         } else {
             format!("{label} {}", input.display(available))
         };
-        queue!(
-            out,
-            MoveTo(0, field_row),
-            Clear(ClearType::CurrentLine),
-            Print(super::clip(&field, field_width))
-        )?;
+        let (foreground, panel, selection, _) = dialog_palette();
+        queue!(out, MoveTo(0, field_row), Clear(ClearType::CurrentLine))?;
+        CellBand {
+            x: 0,
+            y: field_row,
+            width: field_width as u16,
+        }
+        .paint(&mut out, &field, readable_ink(foreground, panel), panel)?;
         if let Some(start) = buttons {
-            queue!(
-                out,
-                MoveTo(start as u16, h.saturating_sub(1)),
-                Print(BUTTONS)
+            CellBand {
+                x: start as u16,
+                y: h.saturating_sub(1),
+                width: BUTTONS.len() as u16,
+            }
+            .paint(
+                &mut out,
+                BUTTONS,
+                readable_ink(foreground, selection),
+                selection,
             )?;
         }
+        queue!(out, ResetColor)?;
         out.flush()?;
         drop(out);
         let event = event::read()?;

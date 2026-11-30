@@ -302,17 +302,36 @@ fn page_with_interrupt(title: &str, lines: &[String], interrupt_exits: bool) -> 
         let cap = usize::from(h).saturating_sub(2).max(1);
         top = top.min(lines.len().saturating_sub(cap));
         let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, 0),
-            Clear(ClearType::All),
-            Print(clip(title, width))
+        queue!(out, ResetColor, MoveTo(0, 0), Clear(ClearType::All))?;
+        let (foreground, _panel, selection, _) = ui_components::dialog_palette();
+        ui_components::CellBand {
+            x: 0,
+            y: 0,
+            width: w.saturating_sub(1),
+        }
+        .paint(
+            &mut out,
+            title,
+            ui_components::readable_ink(foreground, selection),
+            selection,
         )?;
+        queue!(out, ResetColor)?;
         if h >= 3 {
             for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
                 queue!(out, MoveTo(0, (i + 1) as u16), Print(clip(line, width)))?;
             }
-            queue!(out, MoveTo(0, h - 1), Print(clip(FOOTER, width)))?;
+            ui_components::CellBand {
+                x: 0,
+                y: h - 1,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                FOOTER,
+                ui_components::readable_ink(foreground, selection),
+                selection,
+            )?;
+            queue!(out, ResetColor)?;
         }
         out.flush()?;
         drop(out);
@@ -392,21 +411,48 @@ fn choose_with_navigation(
         let cap = usize::from(h).saturating_sub(2).max(1);
         dialog_controls::viewport(&mut selected, &mut top, lines.len(), cap);
         let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, 0),
-            Clear(ClearType::All),
-            Print(clip(title, width))
+        queue!(out, ResetColor, MoveTo(0, 0), Clear(ClearType::All))?;
+        let (foreground, panel, selection, _) = ui_components::dialog_palette();
+        ui_components::CellBand {
+            x: 0,
+            y: 0,
+            width: w.saturating_sub(1),
+        }
+        .paint(
+            &mut out,
+            title,
+            ui_components::readable_ink(foreground, selection),
+            selection,
         )?;
+        queue!(out, ResetColor)?;
         if h >= 3 {
             for (i, line) in lines.iter().enumerate().skip(top).take(cap) {
-                queue!(out, MoveTo(0, (i - top + 1) as u16))?;
-                if i == selected {
-                    queue!(out, SetBackgroundColor(Color::DarkGrey))?;
+                let background = if i == selected { selection } else { panel };
+                ui_components::CellBand {
+                    x: 0,
+                    y: (i - top + 1) as u16,
+                    width: w.saturating_sub(1),
                 }
-                queue!(out, Print(clip(line, width)), ResetColor)?;
+                .paint(
+                    &mut out,
+                    line,
+                    ui_components::readable_ink(foreground, background),
+                    background,
+                )?;
+                queue!(out, ResetColor)?;
             }
-            queue!(out, MoveTo(0, h - 1), Print(clip(footer, width)))?;
+            ui_components::CellBand {
+                x: 0,
+                y: h - 1,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                footer,
+                ui_components::readable_ink(foreground, selection),
+                selection,
+            )?;
+            queue!(out, ResetColor)?;
         }
         out.flush()?;
         drop(out);

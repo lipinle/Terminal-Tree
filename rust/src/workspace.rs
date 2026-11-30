@@ -87,9 +87,21 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         top = top.min(end);
         let mut out = io::stdout().lock();
         queue!(out, MoveTo(0, 0), Clear(ClearType::All))?;
+        let (foreground, panel, selection, _) = crate::ui_components::dialog_palette();
         for (i, line) in header.iter().enumerate() {
-            queue!(out, MoveTo(0, i as u16), Print(line))?;
+            crate::ui_components::CellBand {
+                x: 0,
+                y: i as u16,
+                width: w - 1,
+            }
+            .paint(
+                &mut out,
+                line,
+                crate::ui_components::readable_ink(foreground, selection),
+                selection,
+            )?;
         }
+        queue!(out, crossterm::style::ResetColor)?;
         for (i, line) in lines.iter().skip(top).take(cap).enumerate() {
             queue!(out, MoveTo(0, (i + header.len()) as u16), Print(line))?;
         }
@@ -98,20 +110,33 @@ fn confirm_review(title: &str, paths: &[&Path], word: &str, quick: bool) -> io::
         } else {
             "[Cancel] [Next] [Up]"
         };
-        queue!(
-            out,
-            MoveTo(0, h - 2),
-            Print(super::clip(
-                if quick && top == end {
-                    "Review paths | Enter confirm | Esc cancel"
-                } else {
-                    "Review paths | Enter next/confirm | Esc cancel"
-                },
-                width
-            )),
-            MoveTo(0, h - 1),
-            Print(super::clip(footer, width))
+        crate::ui_components::CellBand {
+            x: 0,
+            y: h - 2,
+            width: w - 1,
+        }
+        .paint(
+            &mut out,
+            if quick && top == end {
+                "Review paths | Enter confirm | Esc cancel"
+            } else {
+                "Review paths | Enter next/confirm | Esc cancel"
+            },
+            crate::ui_components::readable_ink(foreground, panel),
+            panel,
         )?;
+        crate::ui_components::CellBand {
+            x: 0,
+            y: h - 1,
+            width: w - 1,
+        }
+        .paint(
+            &mut out,
+            footer,
+            crate::ui_components::readable_ink(foreground, selection),
+            selection,
+        )?;
+        queue!(out, crossterm::style::ResetColor)?;
         out.flush()?;
         drop(out);
         let input = event::read()?;

@@ -1,9 +1,10 @@
 //! Searchable action menu; labels are display text, never shell commands.
+use crate::ui_components::{dialog_palette, readable_ink, CellBand};
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
-    style::{Color, Print, ResetColor, SetBackgroundColor},
+    style::ResetColor,
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -59,33 +60,73 @@ pub fn choose(labels: &[String]) -> io::Result<Option<usize>> {
         let capacity = usize::from(h.saturating_sub(3)).max(1);
         crate::dialog_controls::viewport(&mut selected, &mut top, rows.len(), capacity);
         let mut out = io::stdout().lock();
-        queue!(
-            out,
-            MoveTo(0, 0),
-            Clear(ClearType::All),
-            Print(super::clip("Command Palette | Type to search", width))
+        queue!(out, ResetColor, MoveTo(0, 0), Clear(ClearType::All))?;
+        let (foreground, panel, selection, _) = dialog_palette();
+        CellBand {
+            x: 0,
+            y: 0,
+            width: w.saturating_sub(1),
+        }
+        .paint(
+            &mut out,
+            "Command Palette | Type to search",
+            readable_ink(foreground, selection),
+            selection,
         )?;
         if h >= 2 {
             let safe = terminal_tree::display_name(std::ffi::OsStr::new(&query));
-            queue!(
-                out,
-                MoveTo(0, 1),
-                Print(super::clip(
-                    &format!("Search: {safe} | {} actions", rows.len()),
-                    width
-                ))
+            CellBand {
+                x: 0,
+                y: 1,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                &format!("Search: {safe} | {} actions", rows.len()),
+                readable_ink(foreground, panel),
+                panel,
             )?;
         }
         if h >= 4 {
             for (row, (_, label)) in rows.iter().skip(top).take(capacity).enumerate() {
-                queue!(out, MoveTo(0, row as u16 + 2))?;
-                if top + row == selected {
-                    queue!(out, SetBackgroundColor(Color::DarkGrey))?;
+                let background = if top + row == selected {
+                    selection
+                } else {
+                    panel
+                };
+                CellBand {
+                    x: 0,
+                    y: row as u16 + 2,
+                    width: w.saturating_sub(1),
                 }
-                queue!(out, Print(super::clip(label, width)), ResetColor)?;
+                .paint(
+                    &mut out,
+                    label,
+                    readable_ink(foreground, background),
+                    background,
+                )?;
             }
-            queue!(out, MoveTo(0, h - 1), Print(super::clip(FOOTER, width)))?;
+            if rows.is_empty() {
+                CellBand {
+                    x: 0,
+                    y: 2,
+                    width: w.saturating_sub(1),
+                }
+                .paint(&mut out, "No matching actions", foreground, panel)?;
+            }
+            CellBand {
+                x: 0,
+                y: h - 1,
+                width: w.saturating_sub(1),
+            }
+            .paint(
+                &mut out,
+                FOOTER,
+                readable_ink(foreground, selection),
+                selection,
+            )?;
         }
+        queue!(out, ResetColor)?;
         out.flush()?;
         drop(out);
         let input = event::read()?;
