@@ -1,6 +1,6 @@
 //! Dashboard rendering and terminal status presentation.
 use super::file_rows::{
-    branch_budget, breadcrumb, human_size, list_heading, pad_cell, row_text, RowPresentation,
+    branch_budget, breadcrumb, list_heading, pad_cell, row_text, RowPresentation,
 };
 use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
@@ -140,7 +140,7 @@ impl State {
             let label = match rustix::fs::statvfs(path) {
                 Ok(s) => format!(
                     "Free: {}",
-                    human_size(s.f_bavail.saturating_mul(s.f_frsize))
+                    super::file_rows::human_size(s.f_bavail.saturating_mul(s.f_frsize))
                 ),
                 Err(_) => "Free: unavailable".into(),
             };
@@ -579,15 +579,12 @@ impl State {
         } else {
             format!("{count} items | {disk}")
         };
-        let selection = if self.view == View::Grid
-            && !writable
-            && clipboard == 0
-            && marked_count == 0
-        {
-            String::new()
-        } else {
-            format!("Clipboard: {clipboard} files | Marked: {marked_count}")
-        };
+        let selection =
+            if self.view == View::Grid && !writable && clipboard == 0 && marked_count == 0 {
+                String::new()
+            } else {
+                format!("Clipboard: {clipboard} files | Marked: {marked_count}")
+            };
         let segments = if self.prefs.status_details {
             super::view::status_segments(l.width, &primary, &storage, &selection)
         } else {
@@ -1231,10 +1228,14 @@ mod tests {
         let l = state.layout(120, 26);
         let cells = Cells::new(l.end() - l.first(), l.capacity(), state.view, state.zoom);
         #[cfg(feature = "native-ops")]
-        assert!(state.bitmap_grid(&model, l, cells, 0..model.entries.len()).is_empty());
+        assert!(state
+            .bitmap_grid(&model, l, cells, 0..model.entries.len())
+            .is_empty());
         let mut out = Vec::new();
         state
-            .draw_file_rows(&mut out, &model, l, cells, 0..model.entries.len(), &|_| false)
+            .draw_file_rows(&mut out, &model, l, cells, 0..model.entries.len(), &|_| {
+                false
+            })
             .unwrap();
         let text = String::from_utf8(out).unwrap();
         for glyph in ['\u{f019}', '\u{e634}', '\u{f1c1}'] {

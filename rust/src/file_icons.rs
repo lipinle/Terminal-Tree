@@ -341,7 +341,9 @@ mod tests {
         for name in ["main.rs", "main.kt", "report.pdf", "data.sqlite", "unknown"] {
             let glyph = icon(Path::new(name), false, false, Style::Fluent).0;
             assert_eq!(glyph.width(), 1);
-            assert!(glyph.chars().all(|c| ('\u{e100}'..='\u{e15f}').contains(&c)));
+            assert!(glyph
+                .chars()
+                .all(|c| ('\u{e100}'..='\u{e15f}').contains(&c)));
         }
         assert_eq!(
             icon(Path::new("Downloads"), true, false, Style::Fluent).0,
