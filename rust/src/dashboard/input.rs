@@ -122,7 +122,10 @@ impl State {
         // Collapse only a short same-cell, same-direction burst; do not
         // discard reverse direction or modifier changes.
         if let Event::Mouse(mouse) = &event {
-            if matches!(mouse.kind, MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) {
+            if matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            ) {
                 let now = std::time::Instant::now();
                 let repeated = self.last_wheel.as_ref().is_some_and(|(previous, at)| {
                     previous == mouse
@@ -1009,9 +1012,9 @@ impl State {
                 };
                 return self.input(selected, model, false, writable);
             }
-            if let Some((i, _)) = MENUS.iter().enumerate().find(|(_, (name, x))| {
-                let end = *x + name.len() as u16;
-                end <= l.width && mouse.column >= *x && mouse.column < end
+            if let Some(i) = (0..MENUS.len()).find(|&i| {
+                let band = super::menus::menu_band(i);
+                band.fit(l.width) && band.contains(mouse.column, mouse.row)
             }) {
                 self.side_focus = false;
                 let Some(selected) = self.menu(Some(i), writable)? else {

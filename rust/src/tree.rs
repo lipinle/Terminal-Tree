@@ -236,17 +236,15 @@ impl TreeModel {
     pub fn expand_first_layer(&mut self) {
         const AUTO_CHILDREN: usize = 2048;
         const AUTO_PER_FOLDER: usize = 512;
-        let selected = self
-            .rows
-            .get(self.selected)
-            .map(|r| r.entry.path.clone());
+        let selected = self.rows.get(self.selected).map(|r| r.entry.path.clone());
         let initial = self.rows.len();
         let mut index = 0;
         let mut attempts = 0;
         while index < self.rows.len() && attempts < MAX_EXPANDED {
             let row = &self.rows[index];
             if row.depth == 1 && row.entry.directory && !row.entry.symlink && !row.expanded {
-                let remaining = AUTO_CHILDREN.saturating_sub(self.rows.len().saturating_sub(initial));
+                let remaining =
+                    AUTO_CHILDREN.saturating_sub(self.rows.len().saturating_sub(initial));
                 if remaining == 0 {
                     break;
                 }

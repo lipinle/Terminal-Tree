@@ -1,12 +1,11 @@
 //! Responsive settings pages, shared by preferences and integrations.
 use crate::dialog_controls::{choice_visible, hit, navigate, plain_click, viewport};
+use crate::ui_components::CellBand;
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
     queue,
-    style::{
-        Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
-    },
+    style::{Attribute, Color, Print, ResetColor, SetAttribute},
     terminal::{self, Clear, ClearType},
 };
 use std::io::{self, Write};
@@ -45,7 +44,12 @@ impl Layout {
     }
 
     fn row(&self, column: u16, row: u16, top: usize, count: usize) -> Option<usize> {
-        if row == 0 || usize::from(row) > self.capacity || usize::from(column) >= self.list_width {
+        let item = CellBand {
+            x: 0,
+            y: row,
+            width: self.list_width as u16,
+        };
+        if row == 0 || usize::from(row) > self.capacity || !item.contains(column, row) {
             return None;
         }
         let index = top + usize::from(row - 1);
@@ -97,30 +101,42 @@ pub fn choose_with_details(
             out,
             ResetColor,
             Clear(ClearType::All),
-            MoveTo(0, 0),
-            SetBackgroundColor(Color::Rgb { r: 31, g: 53, b: 79 }),
-            SetForegroundColor(Color::White),
-            SetAttribute(Attribute::Bold),
-            Print(crate::clip(title, l.width)),
-            Print(" ".repeat(l.width.saturating_sub(crate::clip(title, l.width).width()))),
-            ResetColor
+            SetAttribute(Attribute::Bold)
         )?;
+        let header = Color::Rgb {
+            r: 31,
+            g: 53,
+            b: 79,
+        };
+        CellBand {
+            x: 0,
+            y: 0,
+            width: l.width as u16,
+        }
+        .paint(&mut out, title, Color::White, header)?;
+        queue!(out, ResetColor)?;
         for (index, label) in labels.iter().enumerate().skip(top).take(l.capacity) {
             let row = (index - top + 1) as u16;
-            let label = crate::clip(label, l.list_width);
-            queue!(out, MoveTo(0, row))?;
-            if index == *selected {
-                queue!(
-                    out,
-                    SetBackgroundColor(Color::Rgb { r: 31, g: 74, b: 122 }),
-                    SetForegroundColor(Color::White),
-                    Print(&label),
-                    Print(" ".repeat(l.list_width.saturating_sub(label.width()))),
-                    ResetColor
-                )?;
+            let background = if index == *selected {
+                Color::Rgb {
+                    r: 31,
+                    g: 74,
+                    b: 122,
+                }
             } else {
-                queue!(out, Print(label))?;
+                Color::Rgb {
+                    r: 30,
+                    g: 32,
+                    b: 35,
+                }
+            };
+            CellBand {
+                x: 0,
+                y: row,
+                width: l.list_width as u16,
             }
+            .paint(&mut out, label, Color::White, background)?;
+            queue!(out, ResetColor)?;
         }
         if let Some((x, y, rows)) = l.detail {
             let width = l.width.saturating_sub(x);
@@ -167,7 +183,13 @@ pub fn choose_with_details(
             } else {
                 FOOTER
             };
-            queue!(out, MoveTo(0, h - 1), Print(crate::clip(footer, l.width)))?;
+            CellBand {
+                x: 0,
+                y: h - 1,
+                width: l.width as u16,
+            }
+            .paint(&mut out, footer, Color::White, header)?;
+            queue!(out, ResetColor)?;
         }
         out.flush()?;
         drop(out);

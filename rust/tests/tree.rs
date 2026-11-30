@@ -182,7 +182,11 @@ fn first_layer_expands_siblings_but_not_grandchildren() {
     tree.expand_first_layer();
     assert_eq!(tree.rows().len(), 5);
     assert_eq!(tree.rows()[tree.selected()].entry.name, "b");
-    assert!(tree.rows().iter().filter(|r| r.depth == 1).all(|r| r.expanded));
+    assert!(tree
+        .rows()
+        .iter()
+        .filter(|r| r.depth == 1)
+        .all(|r| r.expanded));
     assert!(tree.rows().iter().all(|r| r.depth <= 2));
     assert!(tree.rows().iter().any(|r| r.entry.name == "visible"));
     tree.select(1);

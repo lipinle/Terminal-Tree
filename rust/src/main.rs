@@ -50,6 +50,7 @@ mod text_prompt;
 #[cfg(feature = "native-ops")]
 mod tools_ui;
 mod tree_ui;
+mod ui_components;
 #[cfg(feature = "native-ops")]
 mod visual_ui;
 #[cfg(feature = "native-ops")]

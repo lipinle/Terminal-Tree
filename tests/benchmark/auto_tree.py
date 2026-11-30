@@ -22,7 +22,7 @@ def main(binary):
             (b"3", b"other-child.txt"),
             (b"\x1b", b"FILES ACTIVE"),
             (b"3", b"visible-child.txt"),
-        ])
+        ], complete_frame=True)
     print("TT_AUTO_TREE default one-layer dashboard and manual escape passed")
 
 

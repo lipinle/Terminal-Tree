@@ -7,6 +7,7 @@ use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
 use super::view::{draw_reset_button, draw_toolbar, filter_bar, Cells, View};
 use super::{DrawStatus, State};
+use crate::ui_components::{surface, CellBand};
 #[cfg(feature = "native-ops")]
 use crossterm::style::Color;
 use crossterm::{
@@ -19,6 +20,29 @@ use std::io::{self, Write};
 use terminal_tree::{display_name, Model};
 
 impl State {
+    fn draw_menu_bar(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
+        let panel = surface(self.prefs.background, self.prefs.foreground);
+        CellBand { x: 0, y: 0, width }.paint(out, "", self.prefs.foreground, panel)?;
+        let launcher = CellBand {
+            x: 0,
+            y: 0,
+            width: 13.min(width),
+        };
+        launcher.paint(
+            out,
+            "TT Menu [F10]",
+            self.prefs.foreground,
+            self.prefs.selection,
+        )?;
+        for (i, (name, _)) in super::menus::MENUS.iter().enumerate() {
+            let band = super::menus::menu_band(i);
+            if band.fit(width) {
+                band.paint(out, name, self.prefs.foreground, panel)?;
+            }
+        }
+        queue!(out, SetBackgroundColor(self.prefs.background))
+    }
+
     #[cfg(feature = "native-ops")]
     fn companion_buttons(&self, out: &mut impl Write, width: u16) -> io::Result<()> {
         if super::view::terminal_tab_hit(width, super::view::TERMINAL_TAB_X) {
@@ -160,16 +184,9 @@ impl State {
             MoveTo(0, 0),
             SetForegroundColor(self.prefs.foreground),
             SetBackgroundColor(self.prefs.background),
-            Clear(ClearType::All),
-            SetBackgroundColor(self.prefs.selection),
-            SetForegroundColor(self.prefs.foreground),
-            Print(pad_cell(
-                "TT Menu [F10]  File  Edit  View  Go  Tools  Settings  Add-ons",
-                usize::from(width)
-            )),
-            SetForegroundColor(self.prefs.foreground),
-            SetBackgroundColor(self.prefs.background)
+            Clear(ClearType::All)
         )?;
+        self.draw_menu_bar(&mut out, width)?;
         #[cfg(feature = "native-ops")]
         self.companion_buttons(&mut out, width)?;
         draw_reset_button(&mut out, width, &self.prefs)?;
@@ -361,16 +378,9 @@ impl State {
             MoveTo(0, 0),
             SetForegroundColor(self.prefs.foreground),
             SetBackgroundColor(self.prefs.background),
-            Clear(ClearType::All),
-            SetBackgroundColor(self.prefs.selection),
-            SetForegroundColor(self.prefs.foreground),
-            Print(pad_cell(
-                "TT Menu [F10]  File  Edit  View  Go  Tools  Settings  Add-ons",
-                usize::from(l.width)
-            )),
-            SetForegroundColor(self.prefs.foreground),
-            SetBackgroundColor(self.prefs.background)
+            Clear(ClearType::All)
         )?;
+        self.draw_menu_bar(&mut out, l.width)?;
         #[cfg(feature = "native-ops")]
         self.companion_buttons(&mut out, l.width)?;
         draw_reset_button(&mut out, l.width, &self.prefs)?;
@@ -558,7 +568,7 @@ impl State {
             )
         } else if self.prefs.status_details && l.width >= 60 {
             format!(
-                "{} View | Zoom {} | Safety: {safety} | {} items | {disk} | Marked: {marked_count} | Clipboard: {clipboard} files",
+                "{} View | Zoom {} | Safety: {safety} | {} items | Clipboard: {clipboard} files | Marked: {marked_count} | {disk}",
                 self.view.name(),
                 self.zoom,
                 model.entries.len()
@@ -582,14 +592,21 @@ impl State {
             .then(|| super::view::zoom_control(l.width, self.zoom))
             .flatten();
         let control_width = zoom_control.as_ref().map_or(l.width, |(x, _)| *x);
+        let panel = surface(self.prefs.background, self.prefs.foreground);
+        CellBand {
+            x: 0,
+            y: h - 3,
+            width: l.width,
+        }
+        .paint(&mut out, &status, self.prefs.foreground, panel)?;
+        CellBand {
+            x: 0,
+            y: h - 2,
+            width: l.width,
+        }
+        .paint(&mut out, &detail, self.prefs.foreground, self.prefs.background)?;
         queue!(
             out,
-            MoveTo(0, h - 3),
-            SetForegroundColor(self.prefs.accent),
-            Print(crate::clip(&status, usize::from(l.width))),
-            SetForegroundColor(self.prefs.foreground),
-            MoveTo(0, h - 2),
-            Print(crate::clip(&detail, usize::from(l.width))),
             MoveTo(0, h - 1),
             SetForegroundColor(self.prefs.accent),
             Print(crate::clip(
@@ -746,9 +763,16 @@ impl State {
         self.side_top = self
             .side_top
             .min(self.places.len().saturating_sub(side_cap));
+        let panel = surface(self.prefs.background, self.prefs.foreground);
         for row in 0..side_cap {
             let y = row as u16 + 4;
             if l.sidebar > 0 {
+                CellBand {
+                    x: 0,
+                    y,
+                    width: l.sidebar,
+                }
+                .paint(out, "", self.prefs.foreground, panel)?;
                 if let Some((label, path)) = self.places.get(self.side_top + row) {
                     queue!(out, MoveTo(0, y))?;
                     if path.is_none() {
@@ -784,7 +808,7 @@ impl State {
                         };
                         format!(" {glyph} {label}")
                     } else {
-                        label.clone()
+                        format!(" {label}")
                     };
                     queue!(
                         out,

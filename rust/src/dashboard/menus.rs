@@ -13,6 +13,15 @@ pub(super) const MENUS: [(&str, u16); 7] = [
     ("Add-ons", 54),
 ];
 
+pub(super) fn menu_band(index: usize) -> crate::ui_components::CellBand {
+    let (name, x) = MENUS[index];
+    crate::ui_components::CellBand {
+        x,
+        y: 0,
+        width: name.len() as u16,
+    }
+}
+
 impl State {
     pub(super) fn menu(
         &mut self,
