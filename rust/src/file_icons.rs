@@ -59,6 +59,11 @@ enum Kind {
     Xml,
     Go,
     Java,
+    Kotlin,
+    Ruby,
+    Swift,
+    Php,
+    Database,
     C,
     Cpp,
     Lua,
@@ -109,7 +114,12 @@ fn classify(path: &Path, directory: bool, symlink: bool) -> Kind {
         "yaml" | "yml" => Yaml,
         "xml" | "xsl" | "xsd" => Xml,
         "go" => Go,
-        "java" | "kt" | "kts" => Java,
+        "java" => Java,
+        "kt" | "kts" => Kotlin,
+        "rb" | "rake" => Ruby,
+        "swift" => Swift,
+        "php" | "phtml" => Php,
+        "sql" | "db" | "sqlite" | "sqlite3" => Database,
         "c" | "h" => C,
         "cpp" | "cc" | "cxx" | "hpp" => Cpp,
         "lua" => Lua,
@@ -143,24 +153,55 @@ pub fn grid_folder_art(path: &Path) -> ([&'static str; 2], [Color; 2]) {
     (["▆▆▁▁▁▁", body], palette)
 }
 
+/// Nerd Font interoperability identifiers, with no bundled glyph artwork.
+pub fn nerd_place_icon(label: &str) -> Option<(&'static str, Color)> {
+    let icon = match label {
+        "Home" => ("\u{f015}", Color::Blue),
+        "Desktop" => ("\u{f108}", Color::Blue),
+        "Documents" => ("\u{f1c2}", Color::Cyan),
+        "Downloads" => ("\u{f019}", Color::Cyan),
+        "Pictures" | "Wallpapers" => ("\u{f03e}", Color::Magenta),
+        "Music" => ("\u{f001}", Color::Magenta),
+        "Videos" => ("\u{f008}", Color::Red),
+        "Trash" => ("\u{f1f8}", Color::Grey),
+        "File System" => ("\u{f0a0}", Color::Grey),
+        "Public" => ("\u{f0ac}", Color::Blue),
+        "Templates" => ("\u{f0f6}", Color::Cyan),
+        ".git" => ("\u{f1d3}", Color::DarkYellow),
+        "src" => ("\u{f1c9}", Color::Cyan),
+        "tests" => ("\u{f085}", Color::Green),
+        "target" | "node_modules" | "build" | "dist" => ("\u{f1b2}", Color::DarkYellow),
+        _ => return None,
+    };
+    Some(icon)
+}
+
 pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'static str, Color) {
     use Kind::*;
+    if let Some(icon) = path
+        .file_name()
+        .filter(|_| style == Style::Seti && directory && !symlink)
+        .and_then(|name| name.to_str())
+        .and_then(nerd_place_icon)
+    {
+        return icon;
+    }
     let kind = classify(path, directory, symlink);
     // Each row is independently chosen. Seti code points are public font
     // interoperability identifiers, not copied glyph outlines.
     let (unicode, seti, ascii, color) = match kind {
-        Link => ("↗", "↗", "L", Color::Cyan),
+        Link => ("↗", "\u{f0c1}", "L", Color::Cyan),
         Folder => ("📁", "\u{e613}", "D", Color::Blue),
-        File => ("📄", "\u{e64e}", "F", Color::White),
-        Text => ("≡", "\u{e64e}", "T", Color::Grey),
+        File => ("📄", "\u{f016}", "F", Color::White),
+        Text => ("≡", "\u{f0f6}", "T", Color::Grey),
         Image => ("🖼", "\u{e60d}", "I", Color::Magenta),
         Audio => ("♫", "\u{e638}", "A", Color::Magenta),
         Video => ("▶", "\u{e69f}", "V", Color::Red),
         Archive => ("📦", "\u{e6aa}", "Z", Color::Yellow),
-        Pdf => ("▤", "\u{e67d}", "P", Color::Red),
-        Document => ("▤", "\u{e64e}", "W", Color::Blue),
-        Table => ("▦", "\u{e64e}", "X", Color::Green),
-        Presentation => ("▣", "\u{e64e}", "P", Color::DarkYellow),
+        Pdf => ("▤", "\u{f1c1}", "P", Color::Red),
+        Document => ("▤", "\u{f1c2}", "W", Color::Blue),
+        Table => ("▦", "\u{f1c3}", "X", Color::Green),
+        Presentation => ("▣", "\u{f1c4}", "P", Color::DarkYellow),
         Rust => ("⚙", "\u{e68b}", "R", Color::DarkYellow),
         Python => ("Py", "\u{e606}", "Py", Color::Yellow),
         Javascript => ("JS", "\u{e60c}", "JS", Color::Yellow),
@@ -176,12 +217,17 @@ pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'sta
         Xml => ("<>", "\u{e619}", "<>", Color::DarkYellow),
         Go => ("Go", "\u{e627}", "Go", Color::Cyan),
         Java => ("J", "\u{e66d}", "J", Color::Red),
+        Kotlin => ("Kt", "\u{e634}", "Kt", Color::Magenta),
+        Ruby => ("Rb", "\u{e605}", "Rb", Color::Red),
+        Swift => ("Sw", "\u{e699}", "Sw", Color::DarkYellow),
+        Php => ("Ph", "\u{e608}", "Ph", Color::Magenta),
+        Database => ("DB", "\u{e64d}", "DB", Color::Cyan),
         C => ("C", "\u{e649}", "C", Color::Blue),
         Cpp => ("C+", "\u{e646}", "C+", Color::Blue),
         Lua => ("◐", "\u{e620}", "Lu", Color::Blue),
         Docker => ("▦", "\u{e650}", "Dk", Color::Cyan),
         Font => ("Aa", "\u{e659}", "Aa", Color::Magenta),
-        Binary => ("▣", "\u{e64e}", "B", Color::Green),
+        Binary => ("▣", "\u{f1b2}", "B", Color::Green),
         Yaml => ("Y", "\u{e6a8}", "Y", Color::Red),
     };
     (
@@ -198,6 +244,31 @@ pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'sta
 mod tests {
     use super::*;
     use unicode_width::UnicodeWidthStr;
+
+    #[test]
+    fn nerd_catalog_distinguishes_types_and_special_folders() {
+        let glyph = |path: &str, directory, symlink| {
+            icon(Path::new(path), directory, symlink, Style::Seti).0
+        };
+        for (name, expected) in [
+            ("photo.png", "\u{e60d}"),
+            ("main.kt", "\u{e634}"),
+            ("main.rs", "\u{e68b}"),
+            ("report.docx", "\u{f1c2}"),
+            ("table.xlsx", "\u{f1c3}"),
+            ("slides.pptx", "\u{f1c4}"),
+            ("data.sqlite", "\u{e64d}"),
+            ("file.pdf", "\u{f1c1}"),
+        ] {
+            assert_eq!(glyph(name, false, false), expected);
+            assert_eq!(expected.width(), 1);
+        }
+        assert_eq!(glyph("Downloads", true, false), "\u{f019}");
+        assert_eq!(glyph("src", true, false), "\u{f1c9}");
+        assert_eq!(glyph("src", true, true), "\u{f0c1}");
+        assert_eq!(icon(Path::new("src"), true, false, Style::Ascii).0, "D");
+        assert_eq!(nerd_place_icon("unknown"), None);
+    }
 
     #[test]
     fn names_extensions_and_links_are_classified_without_io() {

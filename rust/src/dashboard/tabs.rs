@@ -85,6 +85,9 @@ impl State {
         #[cfg(feature = "native-ops")]
         let graphics = if self.view == super::view::View::Grid
             && super::super::native_graphics::grid_enabled()
+            && self.prefs.show_icons
+            && self.prefs.file_colors
+            && self.icons == crate::file_icons::Style::Unicode
         {
             " + RGB"
         } else {

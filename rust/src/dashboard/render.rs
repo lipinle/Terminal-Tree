@@ -716,7 +716,7 @@ impl State {
             || !grid_enabled()
             || !self.prefs.show_icons
             || !self.prefs.file_colors
-            || self.icons == crate::file_icons::Style::Ascii
+            || self.icons != crate::file_icons::Style::Unicode
             || cells.width < 9
             || cells.stride < 4
         {
@@ -838,6 +838,11 @@ impl State {
                                 "File System" => "▥",
                                 _ => builtin,
                             }
+                        } else if self.prefs.show_icons
+                            && self.icons == crate::file_icons::Style::Seti
+                        {
+                            crate::file_icons::nerd_place_icon(label)
+                                .map_or(builtin, |(glyph, _)| glyph)
                         } else {
                             builtin
                         };
@@ -1004,7 +1009,7 @@ impl State {
                         && width >= 8
                         && !e.symlink
                         && self.prefs.show_icons
-                        && self.icons != crate::file_icons::Style::Ascii;
+                        && self.icons == crate::file_icons::Style::Unicode;
                     let icon_rows = if large_icon && e.directory {
                         let (art, palette) = crate::file_icons::grid_folder_art(&e.path);
                         for (row, (shape, color)) in art.iter().zip(palette).enumerate() {
@@ -1030,7 +1035,11 @@ impl State {
                         )?;
                         2
                     } else {
-                        queue!(out, Print(super::view::center_cell(glyph, width)))?;
+                        queue!(
+                            out,
+                            SetForegroundColor(color),
+                            Print(super::view::center_cell(glyph, width))
+                        )?;
                         1
                     };
                     queue!(out, SetForegroundColor(self.prefs.foreground))?;
@@ -1193,6 +1202,54 @@ mod tests {
         assert!(text.contains("alpha.txt"));
         assert!(text.contains("[x]"));
         assert!(!text.contains("beta.txt"));
+    }
+
+    #[test]
+    fn nerd_grid_uses_file_type_glyphs_not_pixel_art() {
+        if std::env::var_os("NO_COLOR").is_some() {
+            return;
+        }
+        let f = Fixture::new();
+        std::fs::create_dir(f.0.join("Downloads")).unwrap();
+        std::fs::write(f.0.join("main.kt"), b"x").unwrap();
+        std::fs::write(f.0.join("report.pdf"), b"x").unwrap();
+        let model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        state.choose_view(View::Grid);
+        state.icons = crate::file_icons::Style::Seti;
+        state.prefs.show_icons = true;
+        state.prefs.file_colors = true;
+        let l = state.layout(120, 26);
+        let cells = Cells::new(l.end() - l.first(), l.capacity(), state.view, state.zoom);
+        #[cfg(feature = "native-ops")]
+        assert!(state.bitmap_grid(&model, l, cells, 0..model.entries.len()).is_empty());
+        let mut out = Vec::new();
+        state
+            .draw_file_rows(&mut out, &model, l, cells, 0..model.entries.len(), &|_| false)
+            .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        for glyph in ['\u{f019}', '\u{e634}', '\u{f1c1}'] {
+            assert!(text.contains(glyph));
+        }
+        assert!(!text.contains('▀'));
+    }
+
+    #[test]
+    fn nerd_sidebar_uses_place_glyphs_and_respects_hidden_icons() {
+        let f = Fixture::new();
+        let model = Model::new(f.0.clone()).unwrap();
+        let mut state = State::new(None);
+        state.icons = crate::file_icons::Style::Seti;
+        state.places = vec![("Downloads".into(), Some(f.0.clone()))];
+        state.prefs.show_icons = true;
+        let layout = Layout::new(120, 26, true);
+        let mut out = Vec::new();
+        state.draw_sidebar(&mut out, &model, 26, layout).unwrap();
+        assert!(String::from_utf8(out).unwrap().contains('\u{f019}'));
+        state.prefs.show_icons = false;
+        let mut out = Vec::new();
+        state.draw_sidebar(&mut out, &model, 26, layout).unwrap();
+        assert!(!String::from_utf8(out).unwrap().contains('\u{f019}'));
     }
 
     #[test]
