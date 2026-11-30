@@ -4,7 +4,7 @@ An independent MIT Rust helper (x11rb, MIT/Apache-2.0 upstream). No new dependen
 
 Build and install manually from the same checkout:
 
-    cargo +stable build --release --manifest-path x11-overlay/Cargo.toml
+    cargo +stable build --locked --release --manifest-path x11-overlay/Cargo.toml
     mkdir -p "$HOME/.local/bin"
     install -m 700 x11-overlay/target/release/tt-x11-overlay "$HOME/.local/bin/tt-x11-overlay"
 

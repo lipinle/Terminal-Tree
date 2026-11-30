@@ -7,7 +7,7 @@ Display images and PDF pages in Terminal Tree's UX preview. The helper is option
 From the same source checkout as your Terminal Tree UX preview, with Rust 1.92 or newer:
 
 ~~~bash
-cargo +stable build --release --manifest-path visual-preview/Cargo.toml
+cargo +stable build --locked --release --manifest-path visual-preview/Cargo.toml
 mkdir -p "$HOME/.local/bin"
 install -m 700 visual-preview/target/release/tt-visual-preview "$HOME/.local/bin/tt-visual-preview"
 ~~~

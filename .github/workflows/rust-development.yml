@@ -115,17 +115,17 @@ jobs:
             exit 1
           fi
           echo "TT_VISUAL_MODE=$mode" >> "$GITHUB_ENV"
-          rustup run stable cargo test --manifest-path visual-preview/Cargo.toml
-          rustup run stable cargo build --manifest-path visual-preview/Cargo.toml
+          rustup run stable cargo test --locked --manifest-path visual-preview/Cargo.toml
+          rustup run stable cargo build --locked --manifest-path visual-preview/Cargo.toml
           python3 tests/benchmark/visual_preview.py visual-preview/target/debug/tt-visual-preview
           python3 tests/benchmark/visual_ui.py rust/target/debug/terminal-tree visual-preview/target/debug/tt-visual-preview "$mode"
-          rustup run stable cargo metadata --manifest-path visual-preview/Cargo.toml --format-version 1 > /tmp/tt-visual-dependencies.json
+          rustup run stable cargo metadata --locked --manifest-path visual-preview/Cargo.toml --format-version 1 > /tmp/tt-visual-dependencies.json
           python3 -c 'import json; d=json.load(open("/tmp/tt-visual-dependencies.json")); print("\\n".join(sorted(p["name"]+" "+p["version"]+" "+str(p["license"]) for p in d["packages"])))'
       - name: Test optional X11 overlay
         run: |
-          cargo test --manifest-path x11-overlay/Cargo.toml
-          xvfb-run -a cargo test --manifest-path x11-overlay/Cargo.toml -- --ignored
-          cargo metadata --manifest-path x11-overlay/Cargo.toml --format-version 1 > /tmp/tt-x11-dependencies.json
+          cargo test --locked --manifest-path x11-overlay/Cargo.toml
+          xvfb-run -a cargo test --locked --manifest-path x11-overlay/Cargo.toml -- --ignored
+          cargo metadata --locked --manifest-path x11-overlay/Cargo.toml --format-version 1 > /tmp/tt-x11-dependencies.json
           python3 -c 'import json; d=json.load(open("/tmp/tt-x11-dependencies.json")); print("\\n".join(sorted(p["name"]+" "+p["version"]+" "+str(p["license"]) for p in d["packages"])))'
       - name: Validate shell script syntax
         run: |

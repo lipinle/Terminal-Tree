@@ -45,3 +45,11 @@ Release archives contain Terminal Tree and its own integration files,
 not 7-Zip or Git. A future distribution package may recommend
 optional independently packaged companions; bundling or linking
 requires separate review.
+
+## Optional graphics helper dependency locks
+
+Visual Preview and X11 Overlay have their own checked-in Cargo.lock files.
+Use the documented `cargo +stable build --locked` commands. They remain
+separate, source-only components for distribution purposes; their license
+and embedded-asset obligations require review before distributing binaries.
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

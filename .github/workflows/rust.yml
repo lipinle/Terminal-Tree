@@ -104,6 +104,20 @@ jobs:
             exit 1
           fi
           rust/target/release/terminal-tree --version
+      - name: Collect locked Linux dependency license evidence
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 --filter-platform x86_64-unknown-linux-gnu --manifest-path rust/Cargo.toml --features native-ops > "$RUNNER_TEMP/tt-linux-metadata.json"
+          python3 tests/collect_license_evidence.py "$RUNNER_TEMP/tt-linux-metadata.json" "$RUNNER_TEMP/tt-linux-notices"
+          cp rust/Cargo.lock "$RUNNER_TEMP/tt-linux-notices/Cargo.lock"
+          git rev-parse HEAD > "$RUNNER_TEMP/tt-linux-notices/BUILD-COMMIT"
+      - name: Upload locked Linux dependency license evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: terminal-tree-linux-license-evidence
+          path: ${{ runner.temp }}/tt-linux-notices/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload verified Standard preview
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
