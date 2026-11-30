@@ -839,6 +839,11 @@ impl State {
                                 _ => builtin,
                             }
                         } else if self.prefs.show_icons
+                            && self.icons == crate::file_icons::Style::Fluent
+                        {
+                            crate::file_icons::fluent_place_icon(label)
+                                .map_or(builtin, |(glyph, _)| glyph)
+                        } else if self.prefs.show_icons
                             && self.icons == crate::file_icons::Style::Seti
                         {
                             crate::file_icons::nerd_place_icon(label)
@@ -847,7 +852,11 @@ impl State {
                             builtin
                         };
                         let focus = if self.side_focus && self.side_top + row == self.side_cursor {
-                            "›"
+                            if self.icons == crate::file_icons::Style::Fluent {
+                                crate::file_icons::FLUENT_FOCUS
+                            } else {
+                                "›"
+                            }
                         } else {
                             " "
                         };

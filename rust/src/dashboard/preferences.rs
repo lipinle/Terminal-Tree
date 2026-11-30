@@ -93,7 +93,7 @@ impl State {
             model.set_view(hidden, order, model.kind_filter, model.query.clone())?;
             self.prefs = prefs;
             if std::env::var_os("TT_ICON_STYLE").is_none() {
-                self.icons = icons;
+                self.icons = icons.available();
             }
             self.preview_enabled = preview;
             self.view = match view.as_str() {
@@ -289,7 +289,7 @@ impl State {
                     "Font family and actual point size are controlled by your terminal emulator.".into(),
                     "Recommended: JetBrainsMono Nerd Font Mono or CaskaydiaCove Nerd Font Mono.".into(),
                     "Install fonts from https://www.nerdfonts.com/font-downloads and select one in the terminal profile.".into(),
-                    "Press F11 and choose Seti for patched glyphs; use Unicode or ASCII if glyphs are missing.".into(),
+                    "Fluent requires Terminal Tree Icons and TT_FLUENT_FONT_READY=1; use Unicode if glyphs are missing.".into(),
                     "Ctrl+mouse wheel changes the application layout density, not the font.".into(),
                 ])?,
             }
@@ -386,7 +386,7 @@ impl State {
                 "Remove custom mappings".into(),
             ];
             let descriptions = [
-                "Choose Unicode, Seti (Nerd Font) or ASCII.",
+                "Choose Fluent, Unicode (including RGB), Seti (Nerd Font) or ASCII.",
                 "Show or hide file icons.",
                 "Import a validated mapping from a local JSON file.",
                 "Clear custom extension mappings from this session.",
@@ -514,17 +514,20 @@ impl State {
     pub(super) fn choose_icons(&mut self) -> io::Result<()> {
         use crate::file_icons::Style;
         let labels = [
+            "Fluent — Terminal Tree Icons (configured font required)".into(),
             "Unicode — standard terminal characters".into(),
             "Seti — recommended: Nerd Font Mono".into(),
             "ASCII — maximum compatibility".into(),
         ];
         let mut selected = match self.icons {
-            Style::Unicode => 0,
-            Style::Seti => 1,
-            Style::Ascii => 2,
+            Style::Fluent => 0,
+            Style::Unicode => 1,
+            Style::Seti => 2,
+            Style::Ascii => 3,
         };
         if let Some(index) = choose("Icon style", &labels, &[], &mut selected)? {
-            self.icons = [Style::Unicode, Style::Seti, Style::Ascii][index];
+            self.icons =
+                [Style::Fluent, Style::Unicode, Style::Seti, Style::Ascii][index].available();
         }
         Ok(())
     }

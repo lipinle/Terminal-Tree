@@ -1,5 +1,5 @@
 //! Built-in file-type classification and color palette.
-//! Unicode characters and optional Seti-compatible font code points only.
+//! Unicode, Nerd Font and Terminal Tree Fluent font interoperability.
 //! No third-party font, vector artwork or executable is embedded.
 use crossterm::style::Color;
 use std::path::Path;
@@ -8,6 +8,7 @@ use std::path::Path;
 pub enum Style {
     #[default]
     Unicode,
+    Fluent,
     Seti,
     Ascii,
 }
@@ -17,13 +18,25 @@ impl Style {
         match std::env::var("TT_ICON_STYLE").as_deref() {
             Ok("seti" | "nerd") => Self::Seti,
             Ok("ascii") => Self::Ascii,
+            Ok("unicode") => Self::Unicode,
+            Ok("fluent") | Err(_) => Self::Fluent.available(),
             _ => Self::Unicode,
+        }
+    }
+
+    /// Only the terminal profile can confirm its PUA font mapping.
+    pub fn available(self) -> Self {
+        if self == Self::Fluent && std::env::var("TT_FLUENT_FONT_READY").as_deref() != Ok("1") {
+            Self::Unicode
+        } else {
+            self
         }
     }
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Unicode => "Unicode",
+            Self::Fluent => "Fluent",
             Self::Seti => "Seti",
             Self::Ascii => "ASCII",
         }
@@ -176,8 +189,85 @@ pub fn nerd_place_icon(label: &str) -> Option<(&'static str, Color)> {
     Some(icon)
 }
 
+/// Code points match tools/fluent-icons/catalog.json.
+fn fluent_icon(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Link => "\u{e100}",
+        Kind::Folder => "\u{e101}",
+        Kind::File => "\u{e102}",
+        Kind::Text => "\u{e103}",
+        Kind::Image => "\u{e104}",
+        Kind::Audio => "\u{e105}",
+        Kind::Video => "\u{e106}",
+        Kind::Archive => "\u{e107}",
+        Kind::Pdf => "\u{e108}",
+        Kind::Document => "\u{e109}",
+        Kind::Table => "\u{e10a}",
+        Kind::Presentation => "\u{e10b}",
+        Kind::Rust => "\u{e10c}",
+        Kind::Python => "\u{e10d}",
+        Kind::Javascript => "\u{e10e}",
+        Kind::Typescript => "\u{e10f}",
+        Kind::Json => "\u{e110}",
+        Kind::Html => "\u{e111}",
+        Kind::Css => "\u{e112}",
+        Kind::Markdown => "\u{e113}",
+        Kind::Shell => "\u{e114}",
+        Kind::Config => "\u{e115}",
+        Kind::Git => "\u{e116}",
+        Kind::License => "\u{e117}",
+        Kind::Xml => "\u{e118}",
+        Kind::Go => "\u{e119}",
+        Kind::Java => "\u{e11a}",
+        Kind::Kotlin => "\u{e11b}",
+        Kind::Ruby => "\u{e11c}",
+        Kind::Swift => "\u{e11d}",
+        Kind::Php => "\u{e11e}",
+        Kind::Database => "\u{e11f}",
+        Kind::C => "\u{e120}",
+        Kind::Cpp => "\u{e121}",
+        Kind::Lua => "\u{e122}",
+        Kind::Docker => "\u{e123}",
+        Kind::Font => "\u{e124}",
+        Kind::Binary => "\u{e125}",
+        Kind::Yaml => "\u{e126}",
+    }
+}
+
+pub fn fluent_place_icon(label: &str) -> Option<(&'static str, Color)> {
+    Some(match label {
+        "Home" => ("\u{e127}", Color::Blue),
+        "Desktop" => ("\u{e128}", Color::Blue),
+        "Documents" => ("\u{e129}", Color::Cyan),
+        "Downloads" => ("\u{e12a}", Color::Cyan),
+        "Pictures" | "Wallpapers" => ("\u{e12b}", Color::Magenta),
+        "Music" => ("\u{e12c}", Color::Magenta),
+        "Videos" => ("\u{e12d}", Color::Red),
+        "Trash" => ("\u{e12e}", Color::Grey),
+        "File System" => ("\u{e12f}", Color::Grey),
+        "Public" => ("\u{e130}", Color::Blue),
+        "Templates" => ("\u{e131}", Color::Cyan),
+        ".git" => ("\u{e132}", Color::DarkYellow),
+        "src" => ("\u{e133}", Color::Cyan),
+        "tests" => ("\u{e134}", Color::Green),
+        "target" | "node_modules" | "build" | "dist" => ("\u{e135}", Color::DarkYellow),
+        _ => return None,
+    })
+}
+
+pub const FLUENT_FOCUS: &str = "\u{e136}";
+
 pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'static str, Color) {
     use Kind::*;
+    if style == Style::Fluent && directory && !symlink {
+        if let Some(icon) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(fluent_place_icon)
+        {
+            return icon;
+        }
+    }
     if let Some(icon) = path
         .file_name()
         .filter(|_| style == Style::Seti && directory && !symlink)
@@ -233,6 +323,7 @@ pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'sta
     (
         match style {
             Style::Unicode => unicode,
+            Style::Fluent => fluent_icon(kind),
             Style::Seti => seti,
             Style::Ascii => ascii,
         },
@@ -244,6 +335,23 @@ pub fn icon(path: &Path, directory: bool, symlink: bool, style: Style) -> (&'sta
 mod tests {
     use super::*;
     use unicode_width::UnicodeWidthStr;
+
+    #[test]
+    fn fluent_catalog_uses_single_cell_private_codepoints() {
+        for name in ["main.rs", "main.kt", "report.pdf", "data.sqlite", "unknown"] {
+            let glyph = icon(Path::new(name), false, false, Style::Fluent).0;
+            assert_eq!(glyph.width(), 1);
+            assert!(glyph.chars().all(|c| ('\u{e100}'..='\u{e15f}').contains(&c)));
+        }
+        assert_eq!(
+            icon(Path::new("Downloads"), true, false, Style::Fluent).0,
+            "\u{e12a}"
+        );
+        assert_eq!(
+            icon(Path::new("Downloads"), true, true, Style::Fluent).0,
+            "\u{e100}"
+        );
+    }
 
     #[test]
     fn nerd_catalog_distinguishes_types_and_special_folders() {
@@ -284,7 +392,7 @@ mod tests {
             ("unknown", Kind::File),
         ] {
             assert_eq!(classify(Path::new(name), false, false), kind);
-            for style in [Style::Unicode, Style::Seti, Style::Ascii] {
+            for style in [Style::Unicode, Style::Fluent, Style::Seti, Style::Ascii] {
                 let (glyph, _) = icon(Path::new(name), false, false, style);
                 assert!((1..=2).contains(&glyph.width()));
                 assert!(!glyph.chars().any(char::is_control));

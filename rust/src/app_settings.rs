@@ -218,6 +218,7 @@ impl Preferences {
         }
         let icons = match v["icons"].as_str() {
             Some("Unicode") => Style::Unicode,
+            Some("Fluent") => Style::Fluent,
             Some("Seti") => Style::Seti,
             Some("ASCII") => Style::Ascii,
             _ => return Err(io::Error::other("invalid icon style")),

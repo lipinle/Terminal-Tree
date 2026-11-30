@@ -8,3 +8,7 @@ Seti mode emits font code points for compatibility with a user-installed Nerd Fo
 - Nerd Fonts licensing audit: https://github.com/ryanoasis/nerd-fonts/blob/master/license-audit.md
 
 No Seti SVGs, font files, or other third-party icon artwork are copied into or distributed with Terminal Tree. The user's installed font supplies the shapes and retains its own license. Font and trademark rights are not granted by Terminal Tree. The built-in mapping functions without any external executable. A Nerd Font Mono such as JetBrainsMono Nerd Font Mono is recommended for Seti mode; Unicode and ASCII do not require a patched font.
+
+## Fluent icon mode
+
+The optional Terminal Tree Icons font is generated locally by tools/fluent-icons/build.py from Microsoft Fluent UI System Icons (MIT), pinned to commit a3de63245b4fa49c30e20d9838593a105affe774. The catalog maps selected 24px Filled and Regular outlines to U+E100–U+E136. See tools/fluent-icons/README.md for generation, installation, terminal mapping, and removal. No font binary is embedded in the Rust executable. The Nerd mode is retained for programming-language logos; Fluent uses generic code glyphs where Fluent does not provide logos.

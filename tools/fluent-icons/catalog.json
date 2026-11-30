@@ -1,0 +1,332 @@
+[
+  {
+    "key": "Link",
+    "codepoint": 57600,
+    "source": "ic_fluent_link_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Folder",
+    "codepoint": 57601,
+    "source": "ic_fluent_folder_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "File",
+    "codepoint": 57602,
+    "source": "ic_fluent_document_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Text",
+    "codepoint": 57603,
+    "source": "ic_fluent_document_text_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Image",
+    "codepoint": 57604,
+    "source": "ic_fluent_image_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Audio",
+    "codepoint": 57605,
+    "source": "ic_fluent_music_note_2_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Video",
+    "codepoint": 57606,
+    "source": "ic_fluent_video_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Archive",
+    "codepoint": 57607,
+    "source": "ic_fluent_folder_zip_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Pdf",
+    "codepoint": 57608,
+    "source": "ic_fluent_document_pdf_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Document",
+    "codepoint": 57609,
+    "source": "ic_fluent_document_word_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Table",
+    "codepoint": 57610,
+    "source": "ic_fluent_document_table_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Presentation",
+    "codepoint": 57611,
+    "source": "ic_fluent_slide_text_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Rust",
+    "codepoint": 57612,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Python",
+    "codepoint": 57613,
+    "source": "ic_fluent_code_block_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Javascript",
+    "codepoint": 57614,
+    "source": "ic_fluent_javascript_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Typescript",
+    "codepoint": 57615,
+    "source": "ic_fluent_document_javascript_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Json",
+    "codepoint": 57616,
+    "source": "ic_fluent_braces_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Html",
+    "codepoint": 57617,
+    "source": "ic_fluent_code_circle_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Css",
+    "codepoint": 57618,
+    "source": "ic_fluent_document_css_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Markdown",
+    "codepoint": 57619,
+    "source": "ic_fluent_text_bullet_list_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Shell",
+    "codepoint": 57620,
+    "source": "ic_fluent_code_block_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Config",
+    "codepoint": 57621,
+    "source": "ic_fluent_settings_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Git",
+    "codepoint": 57622,
+    "source": "ic_fluent_branch_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "License",
+    "codepoint": 57623,
+    "source": "ic_fluent_shield_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Xml",
+    "codepoint": 57624,
+    "source": "ic_fluent_braces_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Go",
+    "codepoint": 57625,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Java",
+    "codepoint": 57626,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Kotlin",
+    "codepoint": 57627,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Ruby",
+    "codepoint": 57628,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Swift",
+    "codepoint": 57629,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Php",
+    "codepoint": 57630,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Database",
+    "codepoint": 57631,
+    "source": "ic_fluent_database_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "C",
+    "codepoint": 57632,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Cpp",
+    "codepoint": 57633,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Lua",
+    "codepoint": 57634,
+    "source": "ic_fluent_code_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Docker",
+    "codepoint": 57635,
+    "source": "ic_fluent_box_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Font",
+    "codepoint": 57636,
+    "source": "ic_fluent_text_font_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Binary",
+    "codepoint": 57637,
+    "source": "ic_fluent_apps_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Yaml",
+    "codepoint": 57638,
+    "source": "ic_fluent_document_data_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Home",
+    "codepoint": 57639,
+    "source": "ic_fluent_home_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Desktop",
+    "codepoint": 57640,
+    "source": "ic_fluent_desktop_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Documents",
+    "codepoint": 57641,
+    "source": "ic_fluent_document_copy_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Downloads",
+    "codepoint": 57642,
+    "source": "ic_fluent_arrow_download_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Pictures",
+    "codepoint": 57643,
+    "source": "ic_fluent_image_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Music",
+    "codepoint": 57644,
+    "source": "ic_fluent_music_note_2_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Videos",
+    "codepoint": 57645,
+    "source": "ic_fluent_video_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Trash",
+    "codepoint": 57646,
+    "source": "ic_fluent_delete_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "FileSystem",
+    "codepoint": 57647,
+    "source": "ic_fluent_hard_drive_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Public",
+    "codepoint": 57648,
+    "source": "ic_fluent_folder_people_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Templates",
+    "codepoint": 57649,
+    "source": "ic_fluent_clipboard_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "GitFolder",
+    "codepoint": 57650,
+    "source": "ic_fluent_branch_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Source",
+    "codepoint": 57651,
+    "source": "ic_fluent_folder_open_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Tests",
+    "codepoint": 57652,
+    "source": "ic_fluent_beaker_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Build",
+    "codepoint": 57653,
+    "source": "ic_fluent_box_24_filled",
+    "style": "filled"
+  },
+  {
+    "key": "Focus",
+    "codepoint": 57654,
+    "source": "ic_fluent_chevron_right_24_regular",
+    "style": "regular"
+  }
+]
