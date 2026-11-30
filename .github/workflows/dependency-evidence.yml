@@ -1,0 +1,99 @@
+name: Dependency evidence
+on:
+  push:
+    branches: ['dependency-audit/**']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Resolve optional lockfiles and collect dependency metadata
+        run: |
+          set -euo pipefail
+          mkdir -p dependency-evidence
+          git rev-parse HEAD > dependency-evidence/AUDIT-COMMIT
+          git rev-parse HEAD^ > dependency-evidence/CANDIDATE-COMMIT
+          rustup run stable cargo --version > dependency-evidence/CARGO-VERSION
+          rustup run stable rustc --version > dependency-evidence/RUSTC-VERSION
+          for component in visual-preview x11-overlay; do
+            rustup run stable cargo generate-lockfile --manifest-path "$component/Cargo.toml"
+          done
+          for component in rust visual-preview x11-overlay; do
+            cp "$component/Cargo.lock" "dependency-evidence/$component.Cargo.lock"
+            rustup run stable cargo metadata --locked --all-features --format-version 1 --manifest-path "$component/Cargo.toml" > "dependency-evidence/$component.metadata.json"
+          done
+          git diff --exit-code -- rust/Cargo.lock
+      - name: Collect original crate license and notice files
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import shutil
+          out = pathlib.Path("dependency-evidence")
+          inventory = []
+          for component in ("rust", "visual-preview", "x11-overlay"):
+              metadata = json.loads((out / f"{component}.metadata.json").read_text())
+              for package in metadata["packages"]:
+                  if not package["source"]:
+                      continue
+                  root = pathlib.Path(package["manifest_path"]).parent.resolve()
+                  dest = out / "licenses" / (package["name"] + "-" + package["version"])
+                  dest.mkdir(parents=True, exist_ok=True)
+                  candidates = {p for p in root.iterdir() if p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT", "UNLICENSE", "THIRD-PARTY"))}
+                  if package.get("license_file"):
+                      candidates.add(root / package["license_file"])
+                  copied = []
+                  for path in sorted(candidates):
+                      if path.is_symlink() or not path.is_file():
+                          continue
+                      resolved = path.resolve()
+                      if not resolved.is_relative_to(root):
+                          raise ValueError("license path outside crate")
+                      rel = resolved.relative_to(root)
+                      target = dest / rel
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copyfile(resolved, target)
+                      copied.append(str(rel))
+                  inventory.append({"component": component, "name": package["name"], "version": package["version"], "license": package["license"], "license_file": package["license_file"], "collected_files": copied})
+          (out / "license-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+          print("TT_LICENSE_INVENTORY", len(inventory), "registry package/component records; root notices only, review still required")
+          PY
+      - name: Run pinned cargo-audit against the same RustSec snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          mkdir -p "$RUNNER_TEMP/tt-audit"
+          gh release download cargo-audit/v0.23.0 --repo rustsec/rustsec --pattern "$asset" --dir "$RUNNER_TEMP/tt-audit"
+          printf '%s  %s\n' b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59 "$RUNNER_TEMP/tt-audit/$asset" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tt-audit/$asset" -C "$RUNNER_TEMP/tt-audit"
+          audit=$(find "$RUNNER_TEMP/tt-audit" -type f -name cargo-audit -print -quit)
+          test -n "$audit"
+          chmod 755 "$audit"
+          "$audit" audit --version > dependency-evidence/AUDIT-VERSION
+          git clone --no-checkout https://github.com/RustSec/advisory-db.git "$RUNNER_TEMP/tt-advisory-db"
+          git -C "$RUNNER_TEMP/tt-advisory-db" checkout --detach 05e4504a7e156a2c313ce29dd5b4c15cd76ce1dc
+          git -C "$RUNNER_TEMP/tt-advisory-db" rev-parse HEAD > dependency-evidence/ADVISORY-COMMIT
+          failed=0
+          for component in rust visual-preview x11-overlay; do
+            rc=0
+            "$audit" audit --db "$RUNNER_TEMP/tt-advisory-db" --no-fetch --file "$component/Cargo.lock" --json --deny warnings > "dependency-evidence/$component.audit.json" 2> "dependency-evidence/$component.audit.stderr" || rc=$?
+            printf '%s\n' "$rc" > "dependency-evidence/$component.audit.exit"
+            printf 'TT_CARGO_AUDIT %s exit=%s\n' "$component" "$rc"
+            if (( rc != 0 )); then failed=1; fi
+          done
+          exit "$failed"
+      - name: Upload dependency evidence even on audit failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: terminal-tree-dependency-evidence
+          path: dependency-evidence/
+          if-no-files-found: error
+          retention-days: 14
