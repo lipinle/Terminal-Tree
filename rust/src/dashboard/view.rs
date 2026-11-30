@@ -185,8 +185,8 @@ pub(super) fn status_segments(
     };
     let storage_width = storage.width();
     if !storage.is_empty() && used + 2 + storage_width + 2 <= right {
-        let x = ((width.saturating_sub(storage_width)) / 2)
-            .clamp(used + 2, right - storage_width - 2);
+        let x =
+            ((width.saturating_sub(storage_width)) / 2).clamp(used + 2, right - storage_width - 2);
         segments.push((x as u16, storage.to_owned()));
     }
     segments.sort_unstable_by_key(|(x, _)| *x);
@@ -223,12 +223,12 @@ pub(super) struct Cells {
 impl Cells {
     pub(super) fn new(width: u16, height: usize, view: View, zoom: usize) -> Self {
         let stride = if view == View::Grid {
-            (zoom + 3).min(height.max(1))
+            (zoom + 4).min(height.max(1))
         } else {
             zoom.max(1).min(height.max(1))
         };
         let columns = if view == View::Grid {
-            (usize::from(width) / (12 + zoom * 5)).max(1)
+            (usize::from(width) / (6 + zoom * 5)).max(1)
         } else {
             1
         };
@@ -339,7 +339,7 @@ mod tests {
         use unicode_width::UnicodeWidthStr;
         for width in 0..150 {
             let cells = Cells::new(width, 20, View::Grid, 1);
-            assert_eq!(cells.stride, 4);
+            assert_eq!(cells.stride, 5);
             for i in 0..cells.capacity() {
                 if cells.width > 0 {
                     let x = (i % cells.columns) as u16 * cells.width;
@@ -356,6 +356,19 @@ mod tests {
                 assert_eq!(zoom_hit(width, 0), None);
             }
         }
+    }
+
+    #[test]
+    fn grid_density_has_a_spacer_and_scales_with_zoom() {
+        let compact = Cells::new(143, 30, View::Grid, 1);
+        let medium = Cells::new(143, 30, View::Grid, 2);
+        let large = Cells::new(143, 30, View::Grid, 3);
+        assert_eq!(compact.columns, 13);
+        assert_eq!(compact.stride, 5);
+        assert!(compact.columns > medium.columns);
+        assert!(medium.columns > large.columns);
+        assert!(compact.stride < medium.stride);
+        assert!(medium.stride < large.stride);
     }
 
     #[test]

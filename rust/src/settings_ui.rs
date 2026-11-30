@@ -72,8 +72,7 @@ fn setting_columns(label: &str, width: usize) -> Option<(&str, &str, u16)> {
         return None;
     }
     let column = width.checked_sub(10)?;
-    (name.width() + 2 <= column && value.width() <= 10)
-        .then_some((name, value, column as u16))
+    (name.width() + 2 <= column && value.width() <= 10).then_some((name, value, column as u16))
 }
 
 pub fn status(value: bool) -> &'static str {

@@ -1,7 +1,6 @@
 //! Dashboard rendering and terminal status presentation.
 use super::file_rows::{
-    branch_budget, breadcrumb, entry_type, human_size, list_heading, modified_utc, pad_cell,
-    row_text, table_columns, RowPresentation,
+    branch_budget, breadcrumb, human_size, list_heading, pad_cell, row_text, RowPresentation,
 };
 use super::geometry::{dual_split, Layout};
 use super::markdown::PreviewStyle;
@@ -414,6 +413,13 @@ impl State {
         } else {
             "Read-only"
         };
+        let nav_surface = surface(self.prefs.background, self.prefs.foreground);
+        CellBand {
+            x: 0,
+            y: 1,
+            width: l.width,
+        }
+        .paint(&mut out, "", self.prefs.foreground, nav_surface)?;
         let path_width = if self.prefs.toolbar {
             draw_toolbar(&mut out, l.width, self.view, &self.prefs)?
         } else {
@@ -436,6 +442,7 @@ impl State {
             queue!(
                 out,
                 MoveTo(0, 1),
+                SetBackgroundColor(nav_surface),
                 SetForegroundColor(self.prefs.accent),
                 Print("[←] [→] [↑] "),
                 SetForegroundColor(self.prefs.foreground)
@@ -444,10 +451,12 @@ impl State {
         queue!(
             out,
             MoveTo(nav, 1),
+            SetBackgroundColor(nav_surface),
             Print(crate::clip(
                 &path,
                 usize::from(path_width.saturating_sub(nav))
-            ))
+            )),
+            SetBackgroundColor(self.prefs.background)
         )?;
         self.draw_tabs(&mut out, model, l.width)?;
         if l.sidebar > 0 {
@@ -475,6 +484,8 @@ impl State {
                     searching,
                     l.end() - l.first(),
                 )
+            } else if self.expanded_tree.is_some() {
+                "Tree / Name".into()
             } else if self.view == View::List
                 || (self.view == View::Tree && l.end() - l.first() >= 48)
             {
@@ -568,7 +579,11 @@ impl State {
         } else {
             format!("{count} items | {disk}")
         };
-        let selection = if !writable && clipboard == 0 && marked_count == 0 {
+        let selection = if self.view == View::Grid
+            && !writable
+            && clipboard == 0
+            && marked_count == 0
+        {
             String::new()
         } else {
             format!("Clipboard: {clipboard} files | Marked: {marked_count}")
@@ -797,10 +812,14 @@ impl State {
                             SetForegroundColor(self.prefs.accent),
                             SetAttribute(Attribute::Bold)
                         )?;
-                    } else if (self.side_focus && self.side_top + row == self.side_cursor)
-                        || path.as_ref() == Some(&model.directory)
-                    {
+                    } else if self.side_focus && self.side_top + row == self.side_cursor {
                         queue!(out, SetBackgroundColor(self.prefs.selection))?;
+                    } else if path.as_ref() == Some(&model.directory) {
+                        queue!(
+                            out,
+                            SetBackgroundColor(surface(panel, self.prefs.foreground)),
+                            SetAttribute(Attribute::Bold)
+                        )?;
                     }
                     let text = if let Some(path) = path {
                         let (builtin, _) = self.prefs.icon(path, true, false, self.icons);
@@ -822,7 +841,12 @@ impl State {
                         } else {
                             builtin
                         };
-                        format!(" {glyph} {label}")
+                        let focus = if self.side_focus && self.side_top + row == self.side_cursor {
+                            "›"
+                        } else {
+                            " "
+                        };
+                        format!("{focus}{glyph} {label}")
                     } else {
                         format!(" {label}")
                     };
@@ -958,13 +982,14 @@ impl State {
                             y: y + row as u16,
                             width: width as u16,
                         }
-                        .paint(out, "", self.prefs.foreground, self.prefs.selection)?;
+                        .paint(
+                            out,
+                            "",
+                            self.prefs.foreground,
+                            self.prefs.selection,
+                        )?;
                     }
-                    queue!(
-                        out,
-                        MoveTo(x, y),
-                        SetForegroundColor(self.prefs.foreground)
-                    )?;
+                    queue!(out, MoveTo(x, y), SetForegroundColor(self.prefs.foreground))?;
                 }
                 if rows <= 1 {
                     queue!(
@@ -1025,24 +1050,7 @@ impl State {
             } else {
                 let text = if let Some(prefix) = &branch {
                     let mark = if marked(&e.path) { "[x]" } else { "   " };
-                    let name = format!("{prefix}{mark} {glyph} {}", e.name);
-                    if cells.width >= 48 {
-                        let (size, time) = self.metadata_cache.borrow_mut().get(e);
-                        table_columns(
-                            &name,
-                            &if e.directory {
-                                "—".into()
-                            } else {
-                                size.map(human_size).unwrap_or_else(|| "—".into())
-                            },
-                            &entry_type(e),
-                            &modified_utc(time),
-                            cells.width,
-                            self.prefs.list_details,
-                        )
-                    } else {
-                        name
-                    }
+                    format!("{prefix}{mark} {glyph} {}", e.name)
                 } else {
                     row_text(
                         e,

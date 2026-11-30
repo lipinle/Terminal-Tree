@@ -347,7 +347,8 @@ impl GridIcon {
                         };
                         [contrast; 3]
                     } else {
-                        self.tint.map(|v| (i16::from(v) + light).clamp(0, 255) as u8)
+                        self.tint
+                            .map(|v| (i16::from(v) + light).clamp(0, 255) as u8)
                     }
                 } else {
                     self.background
